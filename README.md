@@ -1,0 +1,33 @@
+# KubeVirt lab on a MacBook (Lima, 2 nodes)
+
+Two Ubuntu 24.04 VMs on Apple Silicon (M3 or newer, macOS 15 or newer):
+- `master`: Kubernetes control plane. The API is forwarded to the Mac at 127.0.0.1:6443.
+- `worker`: runs workloads and KubeVirt VMs.
+
+Both VMs use Lima `vmType: vz` with `nestedVirtualization: true`, so each has `/dev/kvm`.
+They talk to each other over Lima's `user-v2` network (192.168.104.0/24, `lima-<name>.internal`).
+The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and has `socketLB.hostNamespaceOnly=true` set for KubeVirt. Set `CNI=flannel` in `config.env` to use Flannel instead.
+
+## Run (on the Mac, in this folder)
+1. Edit `config.env` to set CPU/RAM. Defaults: master 4 CPU/8 GiB, worker 6 CPU/12 GiB.
+2. `./01-create-vms.sh`: installs lima and kubectl through Homebrew if missing, creates the VMs, and checks `/dev/kvm`.
+3. `./02-install-kubernetes.sh`: installs Kubernetes, runs init and join, installs Cilium (and `cilium-cli` through Homebrew), and writes `~/.kube/config-kubevirt-lab`.
+4. `export KUBECONFIG=~/.kube/config-kubevirt-lab`
+5. `./03-install-kubevirt.sh`: installs the latest stable KubeVirt and virtctl, then boots `testvm`.
+
+6. `./04-demo.sh`: deploys the demo namespace (a PostgreSQL VM, app pods, Cilium L4 and L7 policies) and tests it before and after the policy.
+7. `./05-hubble.sh`: enables Hubble and streams flows for the demo.
+8. `./06-gui.sh install`, then `./06-gui.sh open`: sets up Headlamp, k9s and Hubble UI, and opens Adminer.
+9. `./07-policy.sh app`: opens a live animated map of the path from the app to the DB VM at http://localhost:8090. `./07-policy.sh on|off|allow` toggles the policy.
+
+`diagram/index.html` is an interactive 3D architecture diagram. Open it in a browser.
+
+Day to day: `limactl stop master worker` / `limactl start master worker`.
+Remove everything: `./99-teardown.sh`.
+
+## Gotchas handled by the scripts
+- Node IPs are found by their 192.168.104.x address. The master can get .1, so the scripts never assume .1 is a gateway.
+- The KubeVirt operator is applied server-side because its CRD is too large for client-side apply.
+- On arm64 the test VM uses an EFI-bootable Ubuntu containerdisk, because CirrOS drops to the UEFI shell.
+- Auto port forwarding is turned off, except for master:6443, so the two VMs don't clash.
+- Kubernetes is pinned to v1.36. Set `K8S_MINOR` to change it. Check KubeVirt's supported Kubernetes versions before you move up.

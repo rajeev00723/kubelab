@@ -1,0 +1,37 @@
+# web: Adminer (a small DB web UI) as the "app", plus a client pod with psql.
+# intruder: a pod that should NOT be allowed to reach the DB once the policy is on.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: demo}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web, tier: frontend}}
+    spec:
+      containers:
+      - name: adminer
+        image: adminer:latest
+        env: [{name: ADMINER_DEFAULT_SERVER, value: db}]
+        ports: [{containerPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: demo}
+spec:
+  selector: {app: web}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: web-client, namespace: demo, labels: {app: web, tier: frontend}}
+spec:
+  containers:
+  - {name: psql, image: "postgres:17-alpine", command: ["sh", "-c", "apk add -q --no-cache curl; sleep infinity"]}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: intruder, namespace: demo, labels: {app: intruder}}
+spec:
+  containers:
+  - {name: psql, image: "postgres:17-alpine", command: ["sh", "-c", "apk add -q --no-cache curl; sleep infinity"]}

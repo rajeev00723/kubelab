@@ -1,0 +1,60 @@
+# PostgreSQL 16 running inside a KubeVirt VM (Ubuntu 24.04).
+# Labels on the template are copied to the virt-launcher pod, so Services
+# and Cilium policies can select the VM with app=db.
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: dbvm
+  namespace: demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels: {app: db, tier: data}
+    spec:
+      domain:
+        cpu: {cores: 2}
+        devices:
+          disks:
+          - name: containerdisk
+            disk: {bus: virtio}
+          - name: cloudinitdisk
+            disk: {bus: virtio}
+          interfaces:
+          - name: default
+            masquerade: {}
+            ports:
+            - {name: postgres, port: 5432}
+        resources:
+          requests: {memory: 1Gi}
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: containerdisk
+        containerDisk: {image: quay.io/containerdisks/ubuntu:24.04}
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: ubuntu
+            chpasswd: {expire: false}
+            package_update: true
+            packages: [postgresql]
+            runcmd:
+            - sed -i "s/^#listen_addresses.*/listen_addresses = '*'/" /etc/postgresql/16/main/postgresql.conf
+            - echo "host all all 0.0.0.0/0 scram-sha-256" >> /etc/postgresql/16/main/pg_hba.conf
+            - systemctl restart postgresql
+            - sudo -u postgres psql -c "CREATE USER app WITH PASSWORD 'apppass';"
+            - sudo -u postgres psql -c "CREATE DATABASE appdb OWNER app;"
+            - sudo -u postgres psql -d appdb -c "CREATE TABLE notes(id serial primary key, body text); INSERT INTO notes(body) VALUES ('hello from a VM'); ALTER TABLE notes OWNER TO app;"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: demo
+spec:
+  selector: {app: db}
+  ports:
+  - {name: postgres, port: 5432, targetPort: 5432}

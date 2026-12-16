@@ -1,0 +1,27 @@
+# 1) DB VM: only pods labelled app=web may connect, and only on TCP 5432.
+#    Selecting app=db makes all other ingress to it denied by default.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: db-only-from-web, namespace: demo}
+spec:
+  endpointSelector: {matchLabels: {app: db}}
+  ingress:
+  - fromEndpoints:
+    - matchLabels: {app: web}
+    toPorts:
+    - ports: [{port: "5432", protocol: TCP}]
+---
+# 2) Web UI: L7 HTTP rule. Only GET and POST on / are allowed (Cilium's
+#    Envoy proxy enforces this). Other methods get "403 Access denied".
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: web-http-only, namespace: demo}
+spec:
+  endpointSelector: {matchLabels: {app: web}}
+  ingress:
+  - toPorts:
+    - ports: [{port: "8080", protocol: TCP}]
+      rules:
+        http:
+        - {method: GET, path: "/.*"}
+        - {method: POST, path: "/.*"}
