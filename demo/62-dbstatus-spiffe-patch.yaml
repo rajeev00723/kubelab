@@ -1,0 +1,35 @@
+# Module 12: strategic merge patch for the dbstatus Deployment (demo/40-dbstatus-app.yaml).
+# The app code doesn't change. A spiffe-helper sidecar fetches and renews the certificate,
+# and the DSN swaps the password for it.
+spec:
+  template:
+    spec:
+      initContainers:
+      - name: spiffe-helper
+        image: ghcr.io/spiffe/spiffe-helper:0.12.4
+        restartPolicy: Always            # native sidecar: starts first, keeps running
+        args: ["-config", "/config/helper.conf"]
+        startupProbe:                    # the app starts only once the certificate is there
+          httpGet: {path: /ready, port: 8081}
+          periodSeconds: 2
+          failureThreshold: 90
+        volumeMounts:
+        - {name: spiffe-socket, mountPath: /spiffe, readOnly: true}
+        - {name: spiffe-certs, mountPath: /certs}
+        - {name: spiffe-helper-config, mountPath: /config}
+      containers:
+      - name: app
+        env:
+        - name: DSN
+          value: >-
+            host=db dbname=appdb user=app connect_timeout=2 sslmode=verify-full
+            sslrootcert=/certs/ca.crt sslcert=/certs/tls.crt sslkey=/certs/tls.key
+        volumeMounts:
+        - {name: spiffe-certs, mountPath: /certs, readOnly: true}
+      volumes:
+      - name: spiffe-socket
+        csi: {driver: csi.spiffe.io, readOnly: true}   # the node agent's socket, no hostPath
+      - name: spiffe-certs
+        emptyDir: {medium: Memory}                     # keys never touch disk
+      - name: spiffe-helper-config
+        configMap: {name: spiffe-helper-config}

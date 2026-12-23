@@ -1,0 +1,50 @@
+# Module 12: helper config shared by the pods, and "stranger", a pod with a valid SPIFFE
+# identity that the database does not know. ./12-spire.sh test uses it.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: spiffe-helper-config, namespace: demo}
+data:
+  helper.conf: |
+    agent_address = "/spiffe/spire-agent.sock"
+    cert_dir = "/certs"
+    svid_file_name = "tls.crt"
+    svid_key_file_name = "tls.key"
+    svid_bundle_file_name = "ca.crt"
+    key_file_mode = 0600
+    health_checks {
+      listener_enabled = true
+      bind_port = 8081
+      liveness_path = "/live"
+      readiness_path = "/ready"
+    }
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: stranger, namespace: demo, labels: {app: stranger}}
+spec:
+  initContainers:
+  - name: spiffe-helper
+    image: ghcr.io/spiffe/spiffe-helper:0.12.4
+    restartPolicy: Always
+    args: ["-config", "/config/helper.conf"]
+    startupProbe:
+      httpGet: {path: /ready, port: 8081}
+      periodSeconds: 2
+      failureThreshold: 90
+    volumeMounts:
+    - {name: spiffe-socket, mountPath: /spiffe, readOnly: true}
+    - {name: spiffe-certs, mountPath: /certs}
+    - {name: spiffe-helper-config, mountPath: /config}
+  containers:
+  - name: psql
+    image: postgres:17-alpine
+    command: ["sleep", "infinity"]
+    volumeMounts:
+    - {name: spiffe-certs, mountPath: /certs, readOnly: true}
+  volumes:
+  - name: spiffe-socket
+    csi: {driver: csi.spiffe.io, readOnly: true}
+  - name: spiffe-certs
+    emptyDir: {medium: Memory}
+  - name: spiffe-helper-config
+    configMap: {name: spiffe-helper-config}

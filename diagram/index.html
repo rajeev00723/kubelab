@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KubeVirt lab architecture</title>
-<meta name="claude:search" content="An interactive 3D isometric architecture diagram of a two-node Kubernetes lab on a MacBook. Drag to rotate the stacked layers: the Mac, Lima virtualization, master and worker VMs, containerd, the Cilium network layer, Kubernetes and KubeVirt pods, a test virtual machine, a PostgreSQL database VM with demo app pods, and the Cilium network policies between them. Click any block to read what it does. Like an exploded-view infrastructure diagram.">
+<meta name="claude:search" content="An interactive 3D isometric architecture diagram of a two-node Kubernetes lab on a MacBook. Drag to rotate the stacked layers: the Mac, Lima, master and worker VMs, containerd, Cilium, KubeVirt, CDI storage, SPIFFE/SPIRE identity, and a PostgreSQL database VM with its own SPIRE agent. Buttons highlight the identity or storage parts. Click any block to read what it does. Like an exploded-view infrastructure diagram.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5e5250,#bfaea8);--teal:#0d7680;--claret:#990f3d;--card:light-dark(#fff6f3,#2a201c)}
@@ -19,14 +19,16 @@ button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
 #stage{position:relative;height:clamp(380px,62vw,620px);perspective:2400px;overflow:hidden;cursor:grab;touch-action:none;user-select:none}
 #stage:active{cursor:grabbing}
-#scene{position:absolute;left:50%;top:52%;width:1100px;height:680px;transform-style:preserve-3d}
+#scene{position:absolute;left:50%;top:46%;width:1190px;height:770px;transform-style:preserve-3d}
 .b{position:absolute;transform-style:preserve-3d;transition:transform .5s}
+#scene.dim .b:not(.on) .f{opacity:.16}
 .f{position:absolute;backface-visibility:visible;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px 8px;font-size:12px;font-weight:600;line-height:1.15;overflow:hidden;cursor:pointer;outline:1px solid rgba(0,0,0,.25)}
 .f.t{font-size:13px}
+.f.s{font-size:11px;padding:0 2px;white-space:nowrap}
 .b.sel .f{filter:brightness(1.18);outline:2px solid #ffb400}
 aside{background:var(--card);border-radius:12px;padding:18px}
 aside h2{font-size:22px;line-height:1.1;margin:0 0 8px;font-weight:800}
-aside p{margin:0 0 10px}
+aside p{margin:0 0 10px;overflow-wrap:anywhere}
 aside .k{font-size:14px;color:var(--mute)}
 h2.s{font-size:28px;line-height:1.1;font-weight:800;margin:40px 0 12px}
 ol{list-style:none;padding:0;margin:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
@@ -36,10 +38,10 @@ code{font-size:14px;overflow-wrap:anywhere}
 .hint{font-size:14px;color:var(--mute);margin:4px 0 0}
 @media(prefers-reduced-motion:reduce){.b{transition:none}}
 </style></head><body><main>
-<h1>One MacBook, two VMs, and a database VM that Cilium protects</h1>
-<p class="lede">Your KubeVirt lab, layer by layer. Lima runs two Ubuntu VMs on Apple's hypervisor with nested virtualization switched on. kubeadm turns them into a cluster, Cilium connects the pods, and KubeVirt runs real VMs on the worker using <code>/dev/kvm</code>. In the demo namespace, an app pod talks to PostgreSQL running inside a VM, and Cilium policies decide who gets through.</p>
+<h1>One MacBook, two VMs, and a database VM that checks who is calling</h1>
+<p class="lede">Your KubeVirt lab, layer by layer. Lima runs two Ubuntu VMs on Apple's hypervisor with nested virtualization switched on. kubeadm turns them into a cluster, Cilium connects the pods, and KubeVirt runs real VMs on the worker using <code>/dev/kvm</code>. In the demo namespace, apps talk to PostgreSQL running inside a VM. Cilium decides who can reach it, SPIRE proves who is calling, and CDI keeps its data on persistent disks.</p>
 <div class="bar" role="group" aria-label="View">
-<button id="v-iso" aria-pressed="true">Isometric</button><button id="v-front" aria-pressed="false">Front</button><button id="v-top" aria-pressed="false">Top</button><button id="ex" aria-pressed="false">Explode layers</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button>
+<button id="v-iso" aria-pressed="true">Isometric</button><button id="v-front" aria-pressed="false">Front</button><button id="v-top" aria-pressed="false">Top</button><button id="ex" aria-pressed="false">Explode layers</button><button id="g-id" aria-pressed="false">Show identity (SPIRE)</button><button id="g-st" aria-pressed="false">Show storage (CDI)</button><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button>
 </div>
 <div class="wrap">
 <div><div id="stage" aria-label="3D diagram of the lab. Drag to rotate, click a block for details."><div id="scene"></div></div>
@@ -53,7 +55,10 @@ code{font-size:14px;overflow-wrap:anywhere}
 <li style="--c:#0d7680"><b>Pod to pod and Services</b>Cilium gives each node a slice of 10.244.0.0/16, tunnels pod traffic over user-v2, and handles Services in eBPF in place of kube-proxy.</li>
 <li style="--c:#990f3d"><b>Pod to VM</b>virt-handler on the worker starts a virt-launcher pod. QEMU inside it uses <code>/dev/kvm</code>, made available by vz nested virtualization on the M5, to boot the Ubuntu guest.</li>
 <li style="--c:#0d7680"><b>App to DB VM</b><code>web</code> pods reach <code>db:5432</code>. The Service selects the label app=db on dbvm's virt-launcher pod, and masquerade forwards that traffic into the guest.</li>
-<li style="--c:#990f3d"><b>Policy</b>Cilium lets only app=web reach the DB on TCP 5432 and drops everything else, including the intruder pod. Envoy allows only GET and POST to the web UI.</li>
+<li style="--c:#5b3a8c"><b>Identity</b>The SPIRE agent on the worker checks the dbstatus pod with the kubelet. The agent inside dbvm checks that its caller is the Unix user <code>postgres</code>. Each hands out a certificate that lasts one hour and renews itself.</li>
+<li style="--c:#5b3a8c"><b>Certificate login</b>dbstatus and PostgreSQL check each other's certificate over TLS. PostgreSQL maps the name <code>dbstatus.demo</code> to the DB user <code>app</code>. After <code>./12-spire.sh lock</code>, the password no longer works.</li>
+<li style="--c:#7a5520"><b>Storage</b>CDI downloads the Ubuntu image into a local-path volume for dbvm, and PostgreSQL keeps its data on a second one. Both survive a VM restart.</li>
+<li style="--c:#990f3d"><b>Policy</b>With the policy on, Cilium lets only app=web reach the DB on TCP 5432 and drops everything else, including intruder. <code>./07-policy.sh allow</code> lets dbstatus in too. Envoy allows only GET and POST to the web UI.</li>
 <li style="--c:#1a1817"><b>Observe</b>Hubble records every flow with its verdict. Run <code>hubble observe -n demo</code> or open <code>cilium hubble ui</code> for the live map.</li>
 </ol>
 </main>
@@ -61,21 +66,20 @@ code{font-size:14px;overflow-wrap:anywhere}
 {
 const C={mac:'#2a2522',vz:'#5b5350',vm:'#f7f2ef',rt:'#d9cfca',cil:'#0d7680',pod:'#ffffff',kv:'#e9b6c4',vmx:'#990f3d',net:'#0d7680',tool:'#1a1817',pf:'#ffb400'};
 const W={mac:1,vz:1,cil:1,vmx:1,net:1,tool:1};
-const P=(n,x,y,c,txt,info)=>[x,y,90,80,40,108,5,c,n,info,txt];
-const M=[75,75],K=[465,75],gx=[12,115,218,321,424],gy=[12,107,202];
+const M=[75,75],K=[465,75],gx=[12,115,218,321,424,527],gy=[12,107,202,297];
 const mp=(i,j,n,info,c='pod')=>[M[0]+gx[i],M[1]+gy[j],90,80,40,108,5,c,n,info];
-const wp=(i,j,n,info,c='kv')=>[K[0]+gx[i],K[1]+gy[j],90,80,40,108,5,c,n,info];
+const wp=(i,j,n,info,c='kv',g)=>[K[0]+gx[i],K[1]+gy[j],90,80,40,108,5,c,n,info,g];
 const S='01-create-vms.sh',S2='02-install-kubernetes.sh',S3='03-install-kubevirt.sh';
-// x,y,w,d,h,z0,lvl,color,label,[title,info,key]
+// x,y,w,d,h,z0,lvl,color,label,[title,info,key],highlight groups (id = SPIRE, st = storage)
 const B=[
-[0,0,1100,680,18,0,0,'mac','MacBook Pro · Apple M5 Pro',['MacBook Pro (host)','Apple M5 Pro running macOS. Everything else runs inside it. M3 and newer chips on macOS 15+ support nested virtualization, which is what lets KubeVirt use real KVM acceleration here.','Host tools from Homebrew: lima, kubectl, cilium-cli, hubble, plus virtctl in /usr/local/bin.']],
-[30,30,1040,480,18,18,1,'vz','Lima · Apple Virtualization.framework (vz) · nested virtualization on',['Lima on vz','Lima creates the VMs with Apple\'s Virtualization.framework (vmType: vz) and nestedVirtualization: true, so each VM gets /dev/kvm.','Set up by '+S+'. Stop with limactl stop master worker.']],
+[0,0,1190,770,18,0,0,'mac','MacBook Pro · Apple M5 Pro',['MacBook Pro (host)','Apple M5 Pro running macOS. Everything else runs inside it. M3 and newer chips on macOS 15+ support nested virtualization, which is what lets KubeVirt use real KVM acceleration here.','Host tools from Homebrew: lima, kubectl, cilium-cli, hubble, plus virtctl in /usr/local/bin.']],
+[30,30,1130,574,18,18,1,'vz','Lima · Apple Virtualization.framework (vz) · nested virtualization on',['Lima on vz','Lima creates the VMs with Apple\'s Virtualization.framework (vmType: vz) and nestedVirtualization: true, so each VM gets /dev/kvm.','Set up by '+S+'. Stop with limactl stop master worker.']],
 [60,60,350,330,36,36,2,'vm','master · 4 vCPU · 8 GiB · 192.168.104.1',['master VM','Kubernetes control plane. Lima instance "master" running Ubuntu 24.04, node name lima-master. Only port 6443 is forwarded to the Mac. Every other port is ignored, so it can\'t clash with the worker.','Size in config.env (MASTER_CPUS, MASTER_MEMORY).']],
-[450,60,570,330,36,36,2,'vm','worker · Ubuntu 24.04 · 6 vCPU · 12 GiB · 192.168.104.3 · /dev/kvm',['worker VM','Runs all workloads: KubeVirt VMs and the demo app. Lima instance "worker", node name lima-worker. It has /dev/kvm through nested virtualization, so guest VMs run hardware accelerated, not emulated.','Size in config.env (WORKER_CPUS, WORKER_MEMORY).']],
+[450,60,659,468,36,36,2,'vm','worker · Ubuntu 24.04 · 6 vCPU · 12 GiB · 192.168.104.3 · /dev/kvm',['worker VM','Runs all workloads: KubeVirt VMs and the demo app. Lima instance "worker", node name lima-worker. It has /dev/kvm through nested virtualization, so guest VMs run hardware accelerated, not emulated. The VM disks are plain files on it, under /opt/local-path-provisioner.','Size in config.env (WORKER_CPUS, WORKER_MEMORY).']],
 [75,75,320,300,18,72,3,'rt','containerd 2.2 · kubelet 1.36',['Node runtime (master)','containerd with SystemdCgroup = true, and kubelet, kubeadm and kubectl 1.36 from pkgs.k8s.io. kubelet is pinned to the user-v2 IP with --node-ip.','node-setup.sh, run by '+S2+'.']],
-[465,75,540,300,18,72,3,'rt','containerd 2.2 · kubelet 1.36',['Node runtime (worker)','Same as master: containerd and kubelet 1.36, with the kubelet pinned to 192.168.104.3. Joined to the cluster with kubeadm join.','node-setup.sh, run by '+S2+'.']],
+[465,75,629,389,18,72,3,'rt','containerd 2.2 · kubelet 1.36',['Node runtime (worker)','Same as master: containerd and kubelet 1.36, with the kubelet pinned to 192.168.104.3. Joined to the cluster with kubeadm join.','node-setup.sh, run by '+S2+'.']],
 [75,75,320,300,18,90,4,'cil','Cilium eBPF · replaces kube-proxy',['Cilium dataplane (master)','Cilium 1.20 is the CNI. It handles pod networking, Services and network policy in eBPF. kube-proxy isn\'t installed (kubeadm --skip-phases=addon/kube-proxy).','cilium install with kubeProxyReplacement=true, k8sServiceHost=master IP, ipam.mode=kubernetes.']],
-[465,75,540,300,18,90,4,'cil','Cilium eBPF · policy enforcement · socketLB host-namespace only',['Cilium dataplane (worker)','This is where the demo policies are enforced, at the virt-launcher and pod interfaces. socketLB.hostNamespaceOnly=true lets KubeVirt guests reach Kubernetes Services.','Set in '+S2+'. Check with cilium status.']],
+[465,75,629,389,18,90,4,'cil','Cilium eBPF · policy enforcement · socketLB host-namespace only',['Cilium dataplane (worker)','This is where the demo policies are enforced, at the virt-launcher and pod interfaces. socketLB.hostNamespaceOnly=true lets KubeVirt guests reach Kubernetes Services.','Set in '+S2+'. Check with cilium status.']],
 [410,190,40,40,12,92,4,'cil','',['Pod network tunnel','Pods on master and worker reach each other through Cilium\'s overlay, carried over the user-v2 network. Pod CIDR 10.244.0.0/16, with one slice per node.','POD_CIDR in config.env.']],
 mp(0,0,'etcd',['etcd','The cluster database. A single member, as a static pod on master.','Created by kubeadm init.']),
 mp(1,0,'kube-apiserver',['kube-apiserver','Every client talks to this: kubectl on the Mac through 127.0.0.1:6443, kubelets over user-v2, and Cilium directly by node IP because there\'s no kube-proxy.','Cert includes 127.0.0.1 and lima-master.internal as extra SANs.']),
@@ -89,28 +93,45 @@ wp(0,0,'virt-operator',['virt-operator','Installs and upgrades the rest of KubeV
 wp(1,0,'virt-api',['virt-api','Validates VM objects and serves the console and VNC endpoints that virtctl uses.','virtctl console testvm']),
 wp(2,0,'virt-controller',['virt-controller','Watches VirtualMachine objects and creates a virt-launcher pod for each running VM.','Two replicas.']),
 wp(3,0,'virt-handler',['virt-handler','A DaemonSet on each schedulable node, here only the worker. It talks to libvirt in each virt-launcher pod and needs /dev/kvm on the node.','One pod, because the master is tainted.']),
-wp(4,0,'cilium-envoy',['cilium-envoy (worker)','The Envoy proxy that enforces the L7 HTTP rule on the web UI: GET and POST are allowed, and anything else gets 403 Access denied.','Policy web-http-only in demo/30-policy.yaml.'],'cilk'),
+wp(1,1,'cilium-envoy',['cilium-envoy (worker)','The Envoy proxy that enforces the L7 HTTP rule on the web UI: GET and POST are allowed, and anything else gets 403 Access denied.','Policy web-http-only in demo/30-policy.yaml.'],'cilk'),
 wp(0,1,'cilium-agent',['cilium-agent (worker)','Programs the eBPF dataplane and enforces the L3/L4 policy on the DB VM.','One per node.'],'cilk'),
-wp(1,1,'demo/web · Adminer',['web (Adminer)','The "app": Adminer, a small database web UI, labelled app=web. It connects to Postgres in dbvm through the db Service.','kubectl -n demo port-forward svc/web 8080:8080, then open http://localhost:8080 (user app, password apppass, database appdb).'],'app'),
-wp(2,1,'demo/web-client · psql',['web-client','A psql pod labelled app=web, so the policy allows it. The demo script runs its connection test from here.','./04-demo.sh shows "web-client: CONNECTED".'],'app'),
-wp(0,2,'hubble relay + ui',['Hubble','Cilium\'s flow observability. It shows every flow with its verdict, FORWARDED or DROPPED, plus a live service map in the UI.','./05-hubble.sh, or cilium hubble ui.'],'cilk'),
-wp(1,2,'demo/intruder',['intruder','A psql and curl pod with no app=web label. After the policy is applied, its connections to the DB are dropped, and HTTP methods other than GET and POST to the web UI get 403.','./04-demo.sh shows "intruder: BLOCKED".'],'bad'),
-[K[0]+218,K[1]+202,90,80,50,108,5,'vmx','testvm',['testvm (KubeVirt VM)','A VirtualMachine running Ubuntu 24.04 from the containerdisk quay.io/containerdisks/ubuntu:24.04, with 1 GiB RAM and a cloud-init password. It boots through EFI, which arm64 needs.','testvm.yaml. virtctl console testvm (ubuntu / ubuntu).']],
-[K[0]+321,K[1]+107,193,175,72,108,5,'vmx','demo/dbvm · PostgreSQL 16 in a VM · app=db',['dbvm (Postgres VM)','A KubeVirt VM running Ubuntu 24.04. cloud-init installs PostgreSQL 16 and creates the appdb database with a notes table. Its virt-launcher pod carries the label app=db, so the db Service and the Cilium policy select it like any pod. It uses masquerade networking and exposes port 5432.','demo/10-dbvm.yaml. virtctl -n demo console dbvm.']],
-[K[0]+160,K[1]+136,161,24,8,162,5.6,'allow','allow app=web → :5432',['Policy: db-only-from-web','A CiliumNetworkPolicy on app=db. Only pods labelled app=web can reach the DB, and only on TCP 5432. Selecting the DB endpoint denies all other ingress by default.','demo/30-policy.yaml.']],
-[K[0]+160,K[1]+230,161,24,8,162,5.6,'deny','intruder → :5432 dropped',['Denied flow','The intruder pod has no app=web label, so Cilium drops its packets to the DB VM. Hubble shows these as DROPPED (Policy denied).','hubble observe --namespace demo --verdict DROPPED']],
-[60,430,960,46,8,36,2,'net','Lima user-v2 network · 192.168.104.0/24 · lima-<name>.internal',['user-v2 network','Lima\'s VM-to-VM network. Both nodes get a 192.168.104.x address and resolve each other by name. Node IPs are found by that prefix, because the master itself got .1.','--network=lima:user-v2 in '+S+'.']],
-[228,390,14,40,8,38,2,'net','',['master to user-v2','The master node IP, 192.168.104.1, used by the API server and Cilium.','']],
-[728,390,14,40,8,38,2,'net','',['worker to user-v2','The worker node IP, 192.168.104.3.','']],
-[60,540,420,100,44,18,1,'tool','Mac terminal · kubectl · virtctl · cilium · hubble · port-forward :8080',['Your terminal on the Mac','KUBECONFIG=~/.kube/config-kubevirt-lab points at https://127.0.0.1:6443, which Lima forwards to the master. kubectl port-forward and hubble tunnel through that same API connection.','kubectl get nodes · virtctl console dbvm · cilium status · hubble observe']],
-[205,390,14,150,10,52,1.5,'pf','',['Port forward 6443','The only port forwarded from the VMs to the Mac: master:6443 to 127.0.0.1:6443.','portForwards in '+S+'.']]
+wp(0,2,'demo/web · Adminer',['web (Adminer)','The "app": Adminer, a small database web UI, labelled app=web. It connects to Postgres in dbvm through the db Service.','kubectl -n demo port-forward svc/web 8080:8080, then open http://localhost:8080 (user app, password apppass, database appdb). Stops working after ./12-spire.sh lock.'],'app'),
+wp(1,2,'demo/web-client · psql',['web-client','A psql pod labelled app=web, so the policy allows it. The demo script runs its connection test from here.','./04-demo.sh shows "web-client: CONNECTED".'],'app'),
+wp(2,1,'hubble relay + ui',['Hubble','Cilium\'s flow observability. It shows every flow with its verdict, FORWARDED or DROPPED, plus a live service map in the UI.','./05-hubble.sh, or cilium hubble ui.'],'cilk'),
+wp(0,3,'demo/ intruder',['intruder','A psql and curl pod with no app=web label. After the policy is applied, its connections to the DB are dropped, and HTTP methods other than GET and POST to the web UI get 403. It knows the password, but after ./12-spire.sh lock that is no use without a certificate.','./04-demo.sh shows "intruder: BLOCKED".'],'bad'),
+[K[0]+218,K[1]+297,90,80,50,108,5,'vmx','testvm',['testvm (KubeVirt VM)','A VirtualMachine running Ubuntu 24.04 from the containerdisk quay.io/containerdisks/ubuntu:24.04, with 1 GiB RAM and a cloud-init password. It boots through EFI, which arm64 needs.','testvm.yaml. virtctl console testvm (ubuntu / ubuntu).']],
+[K[0]+424,K[1]+202,193,175,58,108,5,'vmx','demo/dbvm · VM · app=db',['dbvm (Postgres VM)','A KubeVirt VM running Ubuntu 24.04 with PostgreSQL 16. It boots from a persistent disk and keeps its data on a second one, so both survive a restart. Its virt-launcher pod carries the label app=db, so the db Service and the Cilium policy select it like any pod. The worker sees the whole VM as one QEMU process, which is why it runs a SPIRE agent of its own.','demo/61-dbvm-spiffe.yaml. virtctl -n demo console dbvm.'],'id st'],
+[K[0]+432,K[1]+268,177,48,20,166,6,'pg','PostgreSQL 16 · :5432',['PostgreSQL 16 (in the VM)','Accepts the DB user app only with a certificate named dbstatus.demo, signed by SPIRE. In mixed mode it still takes the password on connections without TLS. In strict mode it does not. It reloads its own certificate on every renewal without a restart.','./12-spire.sh lock and unlock switch modes.'],'id st'],
+[K[0]+432,K[1]+212,85,48,20,166,6,'sp','spiffe-helper',['spiffe-helper (in the VM)','Asks the VM\'s SPIRE agent for a certificate, writes it to files PostgreSQL can read, and tells PostgreSQL to reload. It runs as the Unix user postgres, because that is what the agent checks.','systemd service spiffe-helper'],'id'],
+[K[0]+524,K[1]+212,85,48,20,166,6,'sp','spire-agent',['spire-agent (in the VM)','Proves to the SPIRE server that this machine is dbvm, with a certificate from the enrollment CA on the Mac (x509pop). It then identifies programs in the guest by Unix user. It connects over the normal pod network.','ID: spiffe://kubelab.local/spire/agent/x509pop/cn/dbvm'],'id'],
+[K[0]+518,K[1]+172,12,52,8,190,6,'sp','',['VM agent to SPIRE server','TLS from the agent inside dbvm to the Service spire-server.spire-system on port 443. The agent gets its own identity here, then certificates for PostgreSQL.','./12-spire.sh status lists both agents.'],'id'],
+[K[0]+311,K[1]+203,110,28,14,170,5.6,'allow','app=web: allowed',['Policy: db-only-from-web','A CiliumNetworkPolicy on app=db. Only pods labelled app=web can reach the DB, and only on TCP 5432. Selecting the DB endpoint denies all other ingress by default.','demo/30-policy.yaml. ./07-policy.sh on, off or allow.']],
+[K[0]+311,K[1]+240,110,28,14,170,5.6,'sp','dbstatus: mTLS',['Certificate login','dbstatus connects over TLS 1.3. It checks that the server really is db, and PostgreSQL checks that the caller is dbstatus.demo. No password is involved. The Cilium policy must be off, or set to allow, for dbstatus to get this far.','./12-spire.sh test, check 1.'],'id'],
+[K[0]+311,K[1]+299,110,28,14,170,5.6,'deny','stranger: refused',['Known CA, unknown name','stranger has a valid certificate from the same SPIRE server, but PostgreSQL has no mapping for stranger.demo, so the login fails.','./12-spire.sh test, check 3.'],'id'],
+[K[0]+311,K[1]+336,110,28,14,170,5.6,'deny','intruder: blocked',['Denied flow','With the policy on, Cilium drops intruder\'s packets to the DB VM because it has no app=web label. Hubble shows them as DROPPED (Policy denied). With the policy off and the DB locked, it reaches the port but can\'t log in.','hubble observe --namespace demo --verdict DROPPED']],
+wp(2,2,'demo/ dbstatus',['dbstatus','The live status page. After module 12 it logs in to PostgreSQL with a certificate instead of a password. A spiffe-helper sidecar fetches and renews it, in memory only.','ID: spiffe://kubelab.local/ns/demo/sa/dbstatus. ./07-policy.sh app opens it.'],'app','id'),
+wp(1,3,'demo/ stranger',['stranger','A test pod with a valid SPIFFE certificate that the database doesn\'t know. It shows the difference between proving who you are and being allowed in.','demo/63-spiffe-pods.yaml'],'bad','id'),
+wp(3,1,'spire-agent',['spire-agent (worker)','A DaemonSet pod. It proves its node to the SPIRE server with a Kubernetes token, checks pods with the kubelet, and hands them certificates. The master has none, because its taint keeps workloads off.','Namespace spire-system'],'sp','id'),
+wp(4,1,'spire-server',['spire-server','The certificate authority for the trust domain kubelab.local, and the list of who may have which identity. Its controller manager reads that list from Kubernetes objects.','./12-spire.sh install. Identities in demo/60-spiffe-ids.yaml.'],'sp','id'),
+wp(5,1,'spiffe-csi-driver',['spiffe-csi-driver','Mounts the agent\'s socket into pods that ask for it, so they don\'t need access to the host\'s files.','CSI volume type csi.spiffe.io'],'sp','id'),
+wp(4,0,'CDI',['CDI (Containerized Data Importer)','Fills volumes with disk images. For dbvm it downloaded the Ubuntu 24.04 cloud image, converted it to a raw disk, and made an empty data disk. Four pods in the namespace cdi.','./08-cdi.sh install'],'dk','st'),
+wp(5,0,'local-path provisioner',['local-path-provisioner','Makes a directory on the worker for each volume claim. The default StorageClass. Volumes can\'t move to another node, so live migration will need different storage.','./08-cdi.sh install'],'dk','st'),
+[465,472,200,44,24,72,3,'dk','dbvm-root · 10 GiB',['dbvm-root','The Ubuntu system disk for dbvm, imported by CDI. The SPIRE agent and its keys live here too, so they survive a restart.','kubectl -n demo get dv,pvc'],'st'],
+[679,472,200,44,24,72,3,'dk','dbvm-pgdata · 5 GiB',['dbvm-pgdata','PostgreSQL\'s data, mounted in the guest at /var/lib/postgresql. Separate from the system disk, so it can be managed on its own.','./08-cdi.sh test proves a row survives a restart.'],'st'],
+[893,472,201,44,24,72,3,'dk','spire-server data · 1 GiB',['SPIRE server data','The SPIRE CA keys and the list of identities, so a restart of spire-server doesn\'t invalidate every certificate.','kubectl -n spire-system get pvc'],'st id'],
+[520,634,300,100,44,18,1,'sp','Enrollment CA · .spire-ca/',['Enrollment CA (on the Mac)','A small CA the script makes with openssl. It signs the certificate that dbvm\'s SPIRE agent uses to prove which machine it is. Anyone with its key can enroll a machine as dbvm, so git ignores the folder.','Made by ./12-spire.sh install'],'id'],
+[60,542,1049,46,8,36,2,'net','Lima user-v2 network · 192.168.104.0/24 · lima-<name>.internal',['user-v2 network','Lima\'s VM-to-VM network. Both nodes get a 192.168.104.x address and resolve each other by name. Node IPs are found by that prefix, because the master itself got .1.','--network=lima:user-v2 in '+S+'.']],
+[228,390,14,152,8,38,2,'net','',['master to user-v2','The master node IP, 192.168.104.1, used by the API server and Cilium.','']],
+[728,528,14,14,8,38,2,'net','',['worker to user-v2','The worker node IP, 192.168.104.3.','']],
+[60,634,420,100,44,18,1,'tool','Mac terminal · kubectl · virtctl · cilium · hubble · port-forward :8080',['Your terminal on the Mac','KUBECONFIG=~/.kube/config-kubevirt-lab points at https://127.0.0.1:6443, which Lima forwards to the master. kubectl port-forward and hubble tunnel through that same API connection.','kubectl get nodes · virtctl console dbvm · cilium status · hubble observe']],
+[205,390,14,244,10,52,1.5,'pf','',['Port forward 6443','The only port forwarded from the VMs to the Mac: master:6443 to 127.0.0.1:6443.','portForwards in '+S+'.']]
 ];
-C.cilk='#b9dfe2';W.cilk=0;C.app='#ffe2a6';C.bad='#cfc6c2';C.allow='#0d7680';C.deny='#990f3d';W.allow=W.deny=1;
+C.cilk='#b9dfe2';W.cilk=0;C.app='#ffe2a6';C.bad='#cfc6c2';C.allow='#0d7680';C.deny='#990f3d';W.allow=W.deny=1;C.sp='#5b3a8c';C.dk='#7a5520';C.pg='#c2185b';W.sp=W.dk=W.pg=1;
 const sh=(c,p)=>`color-mix(in srgb,${c} ${p}%,black)`;
 const sc=document.getElementById('scene');let ex=0,rx=58,rz=-38,z=1;const els=[];
 B.forEach((b,i)=>{const[x,y,w,d,h,,,c,l]=b,col=C[c],tc=W[c]?'#fff':'#1a1817';const e=document.createElement('div');e.className='b';e.dataset.i=i;e.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${d}px`;
-const F=(cls,css,bg,txt)=>`<div class="f ${cls}" style="${css};background:${bg};color:${tc}">${txt||''}</div>`;
-const top=c==='vm'||c==='rt'||c==='vz'||(c==='cil'&&w>100)?'':l;
+const F=(cls,css,bg,txt)=>`<div class="f ${cls}${h===14?' s':''}" style="${css};background:${bg};color:${tc}">${txt||''}</div>`;
+const top=c==='vm'||c==='rt'||c==='vz'||(c==='vmx'&&w>100)||(c==='cil'&&w>100)?'':l;
 const front=top?'':l;
 e.innerHTML=F('t',`width:${w}px;height:${d}px;transform:translateZ(${h}px)`,col,c==='mac'?'':top)+
 F('',`width:${w}px;height:${h}px;top:${d-h}px;transform-origin:bottom;transform:rotateX(-90deg)`,sh(col,82),c==='mac'?l:front)+
@@ -121,12 +142,12 @@ e.querySelectorAll('.f').forEach(f=>{if(h<14)f.textContent=''});
 sc.appendChild(e);els.push(e)});
 const st=document.getElementById('stage');
 function place(){els.forEach((e,i)=>{const b=B[i];e.style.transform=`translateZ(${b[5]+b[6]*ex}px)`})}
-function fit(){const s=Math.min(st.clientWidth/1400,st.clientHeight/820)*z;sc.style.transform=`translate(-50%,-50%) scale(${s}) rotateX(${rx}deg) rotateZ(${rz}deg)`}
+function fit(){const s=Math.min(st.clientWidth/1500,st.clientHeight/930)*z;sc.style.transform=`translate(-50%,-50%) scale(${s}) rotateX(${rx}deg) rotateZ(${rz}deg) translateZ(${-ex*2.7}px)`}
 const ro=new ResizeObserver(fit);ro.observe(st);
 const vb={iso:[58,-38],front:[78,0],top:[0,0]};
 const setV=k=>{[rx,rz]=vb[k];fit();for(const n in vb)document.getElementById('v-'+n).setAttribute('aria-pressed',n===k)};
 for(const k in vb)document.getElementById('v-'+k).onclick=()=>setV(k);
-const exb=document.getElementById('ex');exb.onclick=()=>{ex=ex?0:48;exb.setAttribute('aria-pressed',!!ex);place()};
+const exb=document.getElementById('ex');exb.onclick=()=>{ex=ex?0:48;exb.setAttribute('aria-pressed',!!ex);place();fit()};
 document.getElementById('zin').onclick=()=>{z=Math.min(2.5,z*1.2);fit()};
 document.getElementById('zout').onclick=()=>{z=Math.max(.5,z/1.2);fit()};
 let drag=null,moved=0;
@@ -135,6 +156,8 @@ st.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag[0]
 st.addEventListener('pointerup',e=>{const was=drag;drag=null;if(!was||moved>6)return;st.releasePointerCapture(e.pointerId);const t=document.elementFromPoint(e.clientX,e.clientY);const b=t&&t.closest('.b');if(b)pick(+b.dataset.i)});
 const it=document.getElementById('it'),ii=document.getElementById('ii'),ik=document.getElementById('ik');
 function pick(i){els.forEach(e=>e.classList.remove('sel'));els[i].classList.add('sel');const[t,d,k]=B[i][9];it.textContent=t;ii.textContent=d;ik.textContent=k||''}
+const gr={id:'g-id',st:'g-st'};
+for(const k in gr)document.getElementById(gr[k]).onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';for(const n in gr)document.getElementById(gr[n]).setAttribute('aria-pressed',on&&n===k);sc.classList.toggle('dim',on);els.forEach((el,i)=>el.classList.toggle('on',(B[i][10]||'').split(' ').includes(k)))};
 place();fit();
 }
 </script></body></html>

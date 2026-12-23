@@ -1,0 +1,32 @@
+# Helm values for the SPIFFE "spire" chart (./12-spire.sh install).
+global:
+  spire:
+    clusterName: kubelab
+    trustDomain: kubelab.local      # every ID starts with spiffe://kubelab.local/
+
+# Only needed when services outside SPIFFE must verify JWTs. Not used here.
+spiffe-oidc-discovery-provider: {enabled: false}
+
+spire-server:
+  # The CA normally lives 24 h. A laptop lab can sleep for days, so use 30 days:
+  # otherwise the VM would wake up with a trust bundle that no longer matches.
+  caTTL: 720h
+  defaultX509SvidTTL: 1h            # short, so you can watch certificates rotate
+  persistence: {type: pvc, size: 1Gi, storageClass: local-path}
+
+  nodeAttestor:
+    # Agents on the Kubernetes nodes use k8s_psat (on by default).
+    # The agent inside the VM has no Kubernetes token, so it proves itself with a
+    # certificate signed by our enrollment CA. 12-spire.sh fills in caBundle.bundle.
+    x509POP:
+      enabled: true
+      mode: externalPKI
+      # A fixed agent ID (.../x509pop/cn/dbvm) that the entry in 60-spiffe-ids.yaml can name.
+      agentPathTemplate: "/x509pop/cn/{{ .Subject.CommonName }}"
+
+  controllerManager:
+    identities:
+      clusterSPIFFEIDs:
+        # The chart gives every pod an ID by default. Turn that off: in this lab
+        # a workload has an identity only if demo/60-spiffe-ids.yaml says so.
+        default: {enabled: false}
