@@ -4,6 +4,7 @@
 #   ./12-spire.sh vm         SPIRE agent inside dbvm + certificate login (restarts dbvm)
 #   ./12-spire.sh app        dbstatus: swap the password for a certificate
 #   ./12-spire.sh test       prove who gets in and who doesn't
+#   ./12-spire.sh gui        the same test as a live web page, with buttons
 #   ./12-spire.sh lock       certificate only, passwords stop working (restarts dbvm)
 #   ./12-spire.sh unlock     accept the password again on non-TLS connections (restarts dbvm)
 #   ./12-spire.sh status     agents, entries, certificates
@@ -197,6 +198,11 @@ with psycopg.connect(os.environ["DSN"]) as c:
   fi
   exit $FAIL ;;
 
+gui)
+  command -v python3 >/dev/null || die "python3 is missing. Install it with: brew install python"
+  kubectl -n $NS get pod stranger >/dev/null 2>&1 || die "Run ./12-spire.sh app first."
+  exec python3 spire/gui.py ;;
+
 lock)
   # Don't lock everyone out: dbstatus must already be on certificates
   case $(kubectl -n $NS get deploy dbstatus -o jsonpath='{.spec.template.spec.containers[0].env}' 2>/dev/null) in
@@ -235,5 +241,5 @@ uninstall)
   kubectl delete ns $SPIRE_NS
   echo "Kept $CA_DIR/ (delete it by hand if you want a new enrollment CA)." ;;
 
-*) sed -n '2,12p' "$0"; exit 1 ;;
+*) sed -n '2,13p' "$0"; exit 1 ;;
 esac

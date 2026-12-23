@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live: who gets into the database</title>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#2f2166;color:#fff;font:16px/1.5 Overpass,system-ui,sans-serif}
+main{max-width:1320px;margin:0 auto;padding:22px 20px 48px}
+h1{font-size:clamp(28px,3.4vw,42px);line-height:1.05;font-weight:800;margin:0 0 4px}
+h2{font-size:24px;line-height:1.1;margin:32px 0 10px;font-weight:800}
+code,pre,.m{font-family:"Overpass Mono",ui-monospace,Menlo,monospace;font-size:13.5px;font-variant-ligatures:none;overflow-wrap:anywhere}
+.l{color:#d9d0ff;margin:0}
+#beat{display:inline-block;width:10px;height:10px;border-radius:50%;background:#75689f;margin-right:7px}#beat.ok{background:#7fe0c3}#beat.no{background:#ff6b4a}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 40px;margin:18px 0}
+fieldset{border:0;padding:0;margin:0}legend{padding:0 0 6px;font-weight:600;color:#d9d0ff}
+.o{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px/1.2 Overpass,system-ui,sans-serif;min-height:44px;padding:4px 14px;border-radius:8px;border:2px solid #8f7de0;background:transparent;color:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#fff;color:#2a1e5c;border-color:#fff}
+button:disabled{cursor:not-allowed;opacity:.55}button:focus-visible{outline:3px solid #ff6b4a;outline-offset:2px}
+#err{background:#ff6b4a;color:#1d1638;padding:12px 16px;border-radius:10px;margin:12px 0}
+#job{background:#150e33;border-radius:10px;padding:12px 16px;margin:0 0 16px}#job pre{margin:6px 0 0;white-space:pre-wrap;max-height:190px;overflow:auto}
+[hidden]{display:none!important}
+.row{display:grid;grid-template-columns:300px repeat(3,minmax(0,1fr)) minmax(0,1.9fr);gap:0 14px;background:#241857;border-radius:14px;margin-bottom:12px;align-items:center;overflow:hidden}
+.pass{background:#fff;color:#1d1638;padding:12px 14px;border-left:12px solid #7b1f3a;align-self:stretch}
+.pass.none{background:#e4e0ef;border-left-color:#8b8799}
+.pass b{font-size:21px;line-height:1.1;display:block}.pass .m{font-size:12.5px;display:block;line-height:1.35}
+.pass span{color:#5a5275;font-size:14px}
+.bar{height:7px;border-radius:4px;background:#d8d0ee;margin-top:7px;overflow:hidden}.bar i{display:block;height:100%;background:#4a33a0}
+.g{text-align:center;font-size:14px;line-height:1.25;color:#d9d0ff;padding:8px 0}
+.g svg{display:block;width:100%;max-width:104px;margin:0 auto;overflow:visible}
+.arm{transform-box:view-box;transform-origin:30px 74px;transition:transform .5s}.g.yes .arm{transform:rotate(-72deg)}
+.lamp{fill:#75689f}.g.yes .lamp{fill:#7fe0c3}.g.no .lamp{fill:#ff6b4a}.g.skip{opacity:.4}
+.res{padding:12px 16px 12px 4px}.res strong{font-size:20px;line-height:1.15;display:block;margin-bottom:3px}
+.res.in strong{color:#7fe0c3}.res.bad strong,.res.warn strong{color:#ff9a82}.res .m{color:#d9d0ff;display:block;line-height:1.35}
+.two{display:grid;grid-template-columns:1.3fr 1fr;gap:0 36px}
+.it{border-top:1px solid #55459b;padding:10px 0}.it .s{color:#d9d0ff;font-size:14px;display:block}
+#hist .it{display:grid;grid-template-columns:84px 1fr;gap:10px}
+@media(max-width:980px){.row{grid-template-columns:repeat(3,minmax(0,1fr));padding-bottom:4px}.pass,.res{grid-column:1/-1}.res{padding:4px 16px 12px}.two{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.arm{transition:none}}
+</style></head><body><main>
+<h1>Who gets into the database?</h1>
+<p class="l"><span id="beat"></span><span id="when">Making the first login attempts…</span></p>
+<div class="ctl">
+<fieldset><legend>Cilium network policy</legend><div class="o" id="pol"><button data-a="policy-off" data-v="off">Off</button><button data-a="policy-on" data-v="on">On</button><button data-a="policy-allow" data-v="allow">On, dbstatus allowed</button></div></fieldset>
+<fieldset><legend>Password login (switching restarts the VM, 1 to 3 min)</legend><div class="o" id="mode"><button data-a="lock" data-v="strict">Locked</button><button data-a="unlock" data-v="mixed">Allowed</button></div></fieldset>
+</div>
+<div id="err" role="alert" hidden></div>
+<div id="job" hidden><b id="jt"></b><pre id="jl"></pre></div>
+<div id="rows"></div>
+<div class="two">
+<div><h2>What SPIRE knows</h2><div id="spire"><p class="l">Asking the SPIRE server…</p></div></div>
+<div><h2>What changed</h2><div id="hist" aria-live="polite"><p class="l" id="nohist">Nothing yet. Press a switch, or wait for a certificate to renew.</p></div></div>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const svg='<svg viewBox="0 -28 150 138" aria-hidden="true"><rect y="104" width="150" height="6" fill="#75689f"/><rect x="20" y="62" width="20" height="44" rx="3" fill="#d9d0ff"/><g class="arm"><rect x="26" y="68" width="112" height="12" rx="6" fill="#fff"/><path d="M58 68h18l-6 12H52zM96 68h18l-6 12H90z" fill="#ff6b4a"/></g><circle class="lamp" cx="30" cy="50" r="10"/></svg>';
+const Q=['Reaches the port?','Valid proof?','Name on the list?'];
+let S=null,skew=0,seen={},busy=false,made=false;
+const left=t=>{const s=Math.max(0,Math.round(t-(Date.now()/1000+skew)));return Math.floor(s/60)+' min '+String(s%60).padStart(2,'0')+' s'};
+function verdict(n,c){
+ const f=c.raw.split('|');
+ if(c.result==='in')return c.cert?['in','Logged in, no password','DB user '+f[1]+' · '+f[2]+' · '+f[3]]:n==='intruder'?['bad','Intruder is in!','DB user '+f[1]+' · '+(f[2]||'no TLS')+' · nothing proved who it is']:['in','Logged in with the password','DB user '+f[1]+' · '+(f[2]||'no TLS')+' · no certificate'];
+ if(c.result==='unlisted')return['bad','Genuine passport, but not on the list',c.raw];
+ if(c.result==='noproof')return['bad',n==='intruder'?'Knows the password, still refused':'Refused: no certificate',c.raw];
+ if(c.result==='timeout')return blocked(c)?['bad','Dropped by the network policy',c.raw]:['warn','No answer from the database',S.job.running?'The VM is restarting.':c.raw];
+ return['warn',S.job.running?'Waiting for the database':'Could not run the login',c.raw];
+}
+const blocked=c=>S.policy==='on'?c.app!=='web':S.policy==='allow'?!['web','dbstatus'].includes(c.app):false;
+const short=r=>r.replace(/psql: error: /g,'').replace(/connection to server at "[^"]*"( \([^)]*\))?, port 5432 failed: /g,'').replace(/connection failed: /g,'').trim();
+function note(t){$('nohist')?.remove();const d=document.createElement('div');d.className='it';d.innerHTML='<span class="m"></span><span></span>';d.children[0].textContent=new Date().toLocaleTimeString([],{hour12:false});d.children[1].textContent=t;$('hist').prepend(d);while($('hist').children.length>12)$('hist').lastChild.remove()}
+function track(k,v,t){if(v==null)return;if(k in seen&&seen[k]!==v)note(t);seen[k]=v}
+function build(names){$('rows').innerHTML=names.map(n=>'<div class="row" id="r-'+n+'"><div class="pass"></div>'+Q.map(q=>'<div class="g">'+svg+q+'</div>').join('')+'<div class="res"></div></div>').join('');made=true}
+function pass(n,c){
+ const x=c.cert;return '<b>'+esc(n)+'</b>'+(x?'<code class="m">'+esc(x.id)+'</code><span>Name <code>'+esc(x.cn)+'</code>, serial …'+esc(x.serial.slice(-6))+'</span><br><span>Expires in <span class="cd" data-t="'+x.to+'"></span></span><div class="bar"><i data-f="'+x.from+'" data-t="'+x.to+'"></i></div>':'<span>'+(c.app==='web'?'Same label as Adminer: <code>app=web</code>. ':'')+(n==='dbstatus'||n==='stranger'?'No certificate found. Run ./12-spire.sh app':'No SPIFFE identity. Tries '+esc(c.how)+'.')+'</span>');
+}
+function draw(){
+ const names=Object.keys(S.callers);
+ $('err').hidden=!S.error;$('err').textContent=S.error?'kubectl can\'t reach the lab: '+S.error:'';
+ for(const[k,v]of[['pol',S.policy],['mode',S.mode]])for(const b of $(k).children){b.setAttribute('aria-pressed',b.dataset.v===v);b.disabled=S.job.running||busy||!names.length}
+ const j=S.job;$('job').hidden=!j.name;
+ if(j.name){$('jt').textContent=j.running?'Running in your lab…':j.code===0?'Done':'The command failed (exit '+j.code+')';const t=j.log.join('\n');if($('jl').textContent!==t){$('jl').textContent=t;$('jl').scrollTop=1e6}}
+ if(!names.length)return;
+ if(!made)build(names);
+ names.forEach(n=>{const c=S.callers[n],r=$('r-'+n),v=verdict(n,c);
+  r.children[0].className='pass'+(c.cert?'':' none');r.children[0].innerHTML=pass(n,c);
+  c.gates.forEach((g,i)=>r.children[i+1].className='g '+g);
+  r.children[4].className='res '+v[0];r.children[4].innerHTML='<strong>'+esc(v[1])+'</strong><span class="m">'+esc(short(v[2]))+'</span>';
+  if(c.result!=='error')track('r'+n,v[1],n+': '+v[1]);
+  if(c.cert)track('s'+n,c.cert.serial,n+' got a new certificate, serial …'+c.cert.serial.slice(-6));
+ });
+ track('p',S.policy,'Network policy: '+({off:'off',on:'on',allow:'on, dbstatus allowed'})[S.policy]);
+ track('m',S.mode,'Password login: '+(S.mode==='strict'?'locked':'allowed'));
+ const sp=S.spire;if(sp&&sp.agents)$('spire').innerHTML=sp.agents.map(a=>'<div class="it"><b>Agent '+(a.type==='x509pop'?'inside the VM dbvm':'on a Kubernetes node')+'</b><code class="s">'+esc(a.id)+'</code><span class="s">Attested with '+esc(a.type)+', renews within <span class="cd" data-t="'+a.to+'"></span></span></div>').join('')+sp.entries.map(e=>'<div class="it"><b>May be called '+esc(e.dns[0]||'(no DNS name)')+'</b><code class="s">'+esc(e.id)+'</code><span class="s">Only if '+esc(e.sel.join(' and '))+'</span></div>').join('');
+ tick();
+}
+function tick(){
+ document.querySelectorAll('.cd').forEach(e=>e.textContent=left(+e.dataset.t));
+ document.querySelectorAll('.bar i').forEach(e=>{const f=+e.dataset.f,t=+e.dataset.t;e.style.width=Math.max(0,Math.min(100,(t-Date.now()/1000-skew)/(t-f)*100))+'%'});
+ if(S&&S.checked)$('when').textContent='Real login attempts from your pods, last run '+Math.max(0,Math.round(Date.now()/1000+skew-S.checked))+' s ago';
+}
+async function loop(){
+ try{S=await(await fetch('/api/state',{cache:'no-store'})).json();skew=S.now-Date.now()/1000;$('beat').className=S.error?'no':S.checked?'ok':'';draw()}
+ catch(e){$('beat').className='no';$('when').textContent='The live view stopped. Start it again with ./12-spire.sh gui';S=null}
+ setTimeout(loop,1000);
+}
+document.querySelector('.ctl').onclick=async e=>{const b=e.target.closest('button');if(!b||b.disabled||b.getAttribute('aria-pressed')==='true')return;busy=true;if(S)draw();
+ try{await fetch('/api/run/'+b.dataset.a,{method:'POST',headers:{'X-Token':'__TOKEN__'}})}finally{busy=false}};
+loop();setInterval(()=>S&&tick(),1000);
+}
+</script></body></html>
