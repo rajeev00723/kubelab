@@ -22,7 +22,7 @@ The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and 
 
 ### Learning modules (notes in `lessons/`)
 10. `./08-cdi.sh install|db|test|status`: local-path storage + CDI, then rebuilds the DB VM on persistent DataVolumes and proves a row survives `virtctl restart`. See `lessons/08-cdi.md`.
-12. `./12-spire.sh install|vm|app|test|lock`: SPIFFE/SPIRE. dbstatus and PostgreSQL in the VM authenticate with short-lived certificates instead of a password. Needs module 08. See `lessons/12-spire.md`. (09 to 11 are reserved for live migration, egress policy and monitoring.)
+12. `./12-spire.sh install|vm|app|test|gui|lock`: SPIFFE/SPIRE. dbstatus and PostgreSQL in the VM authenticate with short-lived certificates instead of a password. `gui` shows it live in the browser. Needs module 08. See `lessons/12-spire.md`. (09 to 11 are reserved for live migration, egress policy and monitoring.)
 
 `diagram/index.html` is an interactive 3D architecture diagram. Open it in a browser.
 

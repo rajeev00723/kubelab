@@ -67,6 +67,17 @@ work and not the network.
 6. In the VM (`virtctl -n demo console dbvm`, ubuntu/ubuntu):
    `sudo openssl x509 -in /var/lib/postgresql-spiffe/server.crt -noout -subject -dates -ext subjectAltName`
 
+## See it live
+
+`./12-spire.sh gui` opens http://localhost:8095. Every few seconds the page makes a real login attempt from four pods (dbstatus, stranger, intruder, web-client) and shows how far each one got: the network, the proof, the list of names. It also shows each pod's real certificate with a countdown. The buttons run `07-policy.sh` and `12-spire.sh lock` or `unlock` for you.
+
+- Switch the policy to On: three pods stop at the first gate, because Cilium drops the packets before PostgreSQL sees them.
+- Switch it Off again: stranger is stopped by PostgreSQL itself, with a genuine certificate.
+- Set the password login to Allowed (restarts dbvm): the intruder gets in. Lock it again afterwards.
+- Leave it open: the serial number changes by itself when SPIRE renews a certificate.
+
+The page only listens on your Mac and stops with Ctrl+C.
+
 ## How PostgreSQL uses it
 PostgreSQL doesn't understand SPIFFE IDs. Its `cert` login compares the certificate's **CN**, and SPIRE
 fills the CN with the entry's first DNS name. So `dnsNameTemplates: ["dbstatus.demo"]` gives CN
