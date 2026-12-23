@@ -74,8 +74,12 @@ spec:
             password: ubuntu
             chpasswd: {expire: false}
             # bootcmd runs on every boot, before mounts and packages.
-            # Format the data disk only if it has no filesystem yet (first boot).
             bootcmd:
+            # KubeVirt gives the VM a new MAC address on every restart, but on first boot
+            # cloud-init writes a network config that matches the old one. Without this, the
+            # VM comes back with no network. Match the card by name instead, once.
+            - [sh, -c, 'F=/etc/netplan/50-cloud-init.yaml; grep -q any-mac $F || { echo "network: {version: 2, ethernets: {any-mac: {match: {name: \"e*\"}, dhcp4: true}}}" > $F; netplan apply; }']
+            # Format the data disk only if it has no filesystem yet (first boot).
             - [sh, -c, 'D=/dev/disk/by-id/virtio-pgdata; blkid "$D" >/dev/null 2>&1 || mkfs.ext4 -q -L pgdata "$D"']
             - [sh, -c, 'mkdir -p /run/spiffe-disk && mount -o ro /dev/disk/by-id/virtio-spiffe /run/spiffe-disk && sh /run/spiffe-disk/guest-setup.sh boot']
             mounts:
