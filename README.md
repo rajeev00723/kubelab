@@ -20,6 +20,10 @@ The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and 
 8. `./06-gui.sh install`, then `./06-gui.sh open`: sets up Headlamp, k9s and Hubble UI, and opens Adminer.
 9. `./07-policy.sh app`: opens a live animated map of the path from the app to the DB VM at http://localhost:8090. `./07-policy.sh on|off|allow` toggles the policy.
 
+### Learning modules (notes in `lessons/`)
+10. `./08-cdi.sh install|db|test|status`: local-path storage + CDI, then rebuilds the DB VM on persistent DataVolumes and proves a row survives `virtctl restart`. See `lessons/08-cdi.md`.
+12. `./12-spire.sh install|vm|app|test|lock`: SPIFFE/SPIRE. dbstatus and PostgreSQL in the VM authenticate with short-lived certificates instead of a password. Needs module 08. See `lessons/12-spire.md`. (09 to 11 are reserved for live migration, egress policy and monitoring.)
+
 `diagram/index.html` is an interactive 3D architecture diagram. Open it in a browser.
 
 Day to day: `limactl stop master worker` / `limactl start master worker`.

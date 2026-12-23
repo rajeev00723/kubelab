@@ -1,0 +1,37 @@
+# Module 12: who gets which identity. The SPIRE controller manager turns these into
+# registration entries on the SPIRE server.
+#
+# The first DNS name also becomes the certificate's CN, which PostgreSQL maps to a DB user.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata: {name: demo-dbstatus}
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: demo}}
+  podSelector: {matchLabels: {app: dbstatus}}
+  dnsNameTemplates: ["dbstatus.demo"]
+---
+# A valid identity from the same trust domain that the database does NOT know.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata: {name: demo-stranger}
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: demo}}
+  podSelector: {matchLabels: {app: stranger}}
+  dnsNameTemplates: ["stranger.demo"]
+---
+# PostgreSQL in the VM. Kubernetes can't see inside the guest, so this entry is static:
+# "a process of Unix user postgres, on the machine whose agent attested as dbvm".
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterStaticEntry
+metadata: {name: demo-dbvm-postgres}
+spec:
+  className: spire-system-spire
+  parentID: spiffe://kubelab.local/spire/agent/x509pop/cn/dbvm
+  spiffeID: spiffe://kubelab.local/ns/demo/vm/dbvm/postgres
+  selectors: ["unix:user:postgres"]
+  # Clients check these against the host name they dial (sslmode=verify-full, host=db).
+  dnsNames: [db.demo.svc.cluster.local, db.demo.svc, db.demo, db]

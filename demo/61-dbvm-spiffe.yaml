@@ -1,0 +1,94 @@
+# Module 12: 50-dbvm-persistent.yaml plus a "spiffe" disk, and a bootcmd that runs the
+# setup script on it. Same VM name and same dataVolumeTemplates, so applying this to the
+# running lab keeps the disks and their data.
+#
+# The disk is the Secret dbvm-spiffe, made by ./12-spire.sh vm: the guest setup script,
+# the agent config, SPIRE's trust bundle, and the certificate the VM's agent attests with.
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: dbvm
+  namespace: demo
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+  - metadata: {name: dbvm-root}
+    spec:
+      source:
+        http:
+          # UEFI-bootable arm64 image. CDI downloads it and converts qcow2 to raw.
+          url: https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-arm64.img
+      storage:
+        # local-path is RWO + Filesystem. Set explicitly so we don't depend on
+        # CDI's StorageProfile knowing the rancher.io/local-path provisioner.
+        accessModes: [ReadWriteOnce]
+        volumeMode: Filesystem
+        resources: {requests: {storage: 10Gi}}
+  - metadata: {name: dbvm-pgdata}
+    spec:
+      source: {blank: {}}
+      storage:
+        accessModes: [ReadWriteOnce]
+        volumeMode: Filesystem
+        resources: {requests: {storage: 5Gi}}
+  template:
+    metadata:
+      labels: {app: db, tier: data}
+    spec:
+      domain:
+        cpu: {cores: 2}
+        devices:
+          disks:
+          - name: rootdisk
+            disk: {bus: virtio}
+            bootOrder: 1
+          - name: pgdata
+            disk: {bus: virtio}
+            serial: pgdata        # shows up in the guest as /dev/disk/by-id/virtio-pgdata
+          - name: cloudinitdisk
+            disk: {bus: virtio}
+          - name: spiffe
+            disk: {bus: virtio, readonly: true}
+            serial: spiffe        # /dev/disk/by-id/virtio-spiffe
+          interfaces:
+          - name: default
+            masquerade: {}
+            ports:
+            - {name: postgres, port: 5432}
+        resources:
+          requests: {memory: 1Gi}
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        dataVolume: {name: dbvm-root}
+      - name: pgdata
+        dataVolume: {name: dbvm-pgdata}
+      - name: spiffe
+        secret: {secretName: dbvm-spiffe}
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: ubuntu
+            chpasswd: {expire: false}
+            # bootcmd runs on every boot, before mounts and packages.
+            # Format the data disk only if it has no filesystem yet (first boot).
+            bootcmd:
+            - [sh, -c, 'D=/dev/disk/by-id/virtio-pgdata; blkid "$D" >/dev/null 2>&1 || mkfs.ext4 -q -L pgdata "$D"']
+            - [sh, -c, 'mkdir -p /run/spiffe-disk && mount -o ro /dev/disk/by-id/virtio-spiffe /run/spiffe-disk && sh /run/spiffe-disk/guest-setup.sh boot']
+            mounts:
+            - [LABEL=pgdata, /var/lib/postgresql, ext4, "defaults,nofail", "0", "2"]
+            package_update: true
+            packages: [postgresql]
+            # runcmd runs once per instance. The root disk is persistent now, so
+            # cloud-init remembers it already ran and won't re-create the DB on restart.
+            runcmd:
+            - chown postgres:postgres /var/lib/postgresql
+            - sed -i "s/^#listen_addresses.*/listen_addresses = '*'/" /etc/postgresql/16/main/postgresql.conf
+            - echo "host all all 0.0.0.0/0 scram-sha-256" >> /etc/postgresql/16/main/pg_hba.conf
+            - systemctl restart postgresql
+            - sudo -u postgres psql -c "CREATE USER app WITH PASSWORD 'apppass';"
+            - sudo -u postgres psql -c "CREATE DATABASE appdb OWNER app;"
+            - sudo -u postgres psql -d appdb -c "CREATE TABLE notes(id serial primary key, body text, created_at timestamptz default now()); INSERT INTO notes(body) VALUES ('hello from a VM with a persistent disk'); ALTER TABLE notes OWNER TO app;"
