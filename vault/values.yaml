@@ -1,0 +1,73 @@
+# Helm values for Vault (./14-vault.sh install), sized for the Mac lab.
+global: {tlsDisable: false}
+# Not needed here: the injector (we run Vault Agent ourselves, to see how it works) and CSI.
+injector: {enabled: false}
+csi: {enabled: false}
+
+server:
+  image: {repository: hashicorp/vault, tag: "2.2.3"}
+  resources: {requests: {cpu: 50m, memory: 128Mi}}
+  authDelegator: {enabled: false}       # only for Vault's Kubernetes login. We use SPIRE instead
+  dataStorage: {size: 1Gi, storageClass: local-path}
+  shareProcessNamespace: true           # lets spiffe-helper tell Vault to reload its certificate
+  extraEnvironmentVars:                 # for the vault command inside the pod
+    VAULT_CACERT: /svid/ca.crt
+    VAULT_TLS_SERVER_NAME: vault.vault.svc
+
+  # Two helpers that start before Vault and keep running (native sidecars).
+  extraInitContainers:
+  # 1) Vault's own identity: its TLS certificate, and the CA it uses to check PostgreSQL.
+  - name: spiffe-helper
+    image: ghcr.io/spiffe/spiffe-helper:0.12.4
+    restartPolicy: Always
+    args: ["-config", "/config/helper.conf"]
+    securityContext: {runAsUser: 100, runAsGroup: 1000}     # same user as Vault, to signal it
+    startupProbe:
+      httpGet: {path: /ready, port: 8081}
+      periodSeconds: 2
+      failureThreshold: 90
+    volumeMounts:
+    - {name: spiffe-socket, mountPath: /spiffe, readOnly: true}
+    - {name: svid, mountPath: /svid}
+    - {name: sidecars, mountPath: /config}
+  # 2) SPIRE's public keys for JWT identities, for Vault to check logins with. It asks the SPIRE
+  #    agent, so it follows key changes. Plain HTTP, but only reachable inside this pod.
+  - name: spire-keys
+    image: ghcr.io/spiffe/oidc-discovery-provider:1.16.1    # same version as the SPIRE server
+    restartPolicy: Always
+    args: ["-config", "/config/keys.conf"]
+    securityContext: {runAsUser: 100, runAsGroup: 1000}
+    volumeMounts:
+    - {name: spiffe-socket, mountPath: /spiffe, readOnly: true}
+    - {name: sidecars, mountPath: /config}
+  volumes:
+  - {name: spiffe-socket, csi: {driver: csi.spiffe.io, readOnly: true}}
+  - {name: svid, emptyDir: {medium: Memory}}
+  - {name: sidecars, configMap: {name: vault-sidecars}}
+  volumeMounts:
+  - {name: svid, mountPath: /svid}
+
+  standalone:
+    enabled: true
+    config: |-
+      ui = true
+      disable_mlock = true
+      pid_file = "/svid/vault.pid"
+      api_addr = "https://vault.vault.svc:8200"
+      listener "tcp" {
+        address = "[::]:8200"
+        cluster_address = "[::]:8201"
+        tls_cert_file = "/svid/tls.crt"
+        tls_key_file = "/svid/tls.key"
+      }
+      # For the browser: ./14-vault.sh open tunnels to this one. Only reachable inside the pod.
+      listener "tcp" {
+        address = "127.0.0.1:8202"
+        cluster_address = "127.0.0.1:8203"
+        tls_disable = true
+      }
+      # Vault's built-in storage. With three or five servers it also replicates (the DC setup).
+      storage "raft" {
+        path = "/vault/data"
+        node_id = "vault-0"
+      }

@@ -1,0 +1,31 @@
+# Config for the two helpers in the Vault pod (see vault/values.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: vault-sidecars, namespace: vault}
+data:
+  helper.conf: |
+    agent_address = "/spiffe/spire-agent.sock"
+    cert_dir = "/svid"
+    svid_file_name = "tls.crt"
+    svid_key_file_name = "tls.key"
+    svid_bundle_file_name = "ca.crt"
+    key_file_mode = 0600
+    # On every renewal, tell Vault to reload its certificate
+    pid_file_name = "/svid/vault.pid"
+    renew_signal = "SIGHUP"
+    health_checks {
+      listener_enabled = true
+      bind_port = 8081
+      liveness_path = "/live"
+      readiness_path = "/ready"
+    }
+  keys.conf: |
+    log_level = "info"
+    domains = ["127.0.0.1"]
+    insecure_addr = "127.0.0.1:8083"
+    allow_insecure_scheme = true
+    workload_api {
+      socket_path = "/spiffe/spire-agent.sock"
+      trust_domain = "kubelab.local"
+      poll_interval = "10s"
+    }

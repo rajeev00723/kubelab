@@ -1,0 +1,169 @@
+# Module 14: two workloads that talk to Vault with their SPIRE identity.
+#   report   has a role in Vault. Vault Agent logs in, fetches a DB user, and renews it.
+#   visitor  has a genuine identity too, but no role. ./14-vault.sh test shows it being refused.
+# There is no password or token in this file, nor in any Kubernetes Secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: report, namespace: demo}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: visitor, namespace: demo}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: vault-client-config, namespace: demo}
+data:
+  helper.conf: |
+    agent_address = "/spiffe/spire-agent.sock"
+    cert_dir = "/svid"
+    svid_file_name = "tls.crt"
+    svid_key_file_name = "tls.key"
+    svid_bundle_file_name = "ca.crt"
+    key_file_mode = 0600
+    # A signed statement "I am spiffe://...", valid for the audience "vault" only
+    jwt_svids = [{jwt_audience = "vault", jwt_svid_file_name = "vault.jwt"}]
+    jwt_svid_file_mode = 0600
+    health_checks {
+      listener_enabled = true
+      bind_port = 8081
+      liveness_path = "/live"
+      readiness_path = "/ready"
+    }
+  agent.hcl: |
+    vault {
+      address = "https://vault.vault.svc:8200"
+      ca_cert = "/svid/ca.crt"
+    }
+    auto_auth {
+      method "jwt" {
+        mount_path = "auth/spire"
+        config = {
+          path = "/svid/vault.jwt"
+          role = "report"
+          remove_jwt_after_reading = false     # spiffe-helper keeps this file fresh
+        }
+      }
+    }
+    template_config {
+      static_secret_render_interval = "30s"    # how soon a changed kv secret arrives
+      exit_on_retry_failure = true             # Vault sealed for long: Kubernetes restarts the agent
+    }
+    # The app only sees these files. It doesn't know Vault exists.
+    template {
+      destination = "/secrets/pg_service.conf"
+      perms = "0600"
+      contents = <<EOT
+    [db]
+    host=db
+    dbname=appdb
+    {{ with secret "database/creds/report" -}}
+    user={{ .Data.username }}
+    password={{ .Data.password }}
+    {{ end -}}
+    sslmode=verify-full
+    sslrootcert=/svid/ca.crt
+    connect_timeout=5
+    EOT
+    }
+    template {
+      destination = "/secrets/api_token"
+      perms = "0600"
+      contents = "{{ with secret \"kv/data/demo/report\" }}{{ .Data.data.api_token }}{{ end }}"
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: report, namespace: demo}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: report}}
+  template:
+    metadata: {labels: {app: report, vault-client: "true"}}
+    spec:
+      serviceAccountName: report
+      automountServiceAccountToken: false      # not needed: the identity comes from SPIRE
+      securityContext: {runAsUser: 1000, runAsGroup: 1000}
+      initContainers:
+      - name: spiffe-helper                    # identity
+        image: ghcr.io/spiffe/spiffe-helper:0.12.4
+        restartPolicy: Always
+        args: ["-config", "/config/helper.conf"]
+        startupProbe:
+          httpGet: {path: /ready, port: 8081}
+          periodSeconds: 2
+          failureThreshold: 90
+        volumeMounts:
+        - {name: spiffe-socket, mountPath: /spiffe, readOnly: true}
+        - {name: svid, mountPath: /svid}
+        - {name: config, mountPath: /config}
+      - name: vault-agent                      # identity in, secrets out
+        image: hashicorp/vault:2.2.3
+        restartPolicy: Always
+        command: ["vault", "agent", "-config=/config/agent.hcl"]
+        startupProbe:                          # the app starts only once its DB user is there
+          exec: {command: ["sh", "-c", "test -s /secrets/pg_service.conf && test -s /secrets/api_token"]}
+          periodSeconds: 2
+          failureThreshold: 90
+        volumeMounts:
+        - {name: svid, mountPath: /svid, readOnly: true}
+        - {name: secrets, mountPath: /secrets}
+        - {name: config, mountPath: /config}
+      containers:
+      - name: app
+        image: postgres:17-alpine
+        env: [{name: PGSERVICEFILE, value: /secrets/pg_service.conf}]
+        command:
+        - sh
+        - -c
+        - |
+          trap exit TERM
+          while :; do
+            psql service=db -tAc "select now()::time(0) || '  user ' || current_user || '  notes in the DB: ' || count(*) from notes" 2>&1
+            echo "          api token ends in ...$$(tail -c 4 /secrets/api_token)"
+            sleep 30 & wait
+          done
+        volumeMounts:
+        - {name: svid, mountPath: /svid, readOnly: true}
+        - {name: secrets, mountPath: /secrets, readOnly: true}
+      volumes:
+      - {name: spiffe-socket, csi: {driver: csi.spiffe.io, readOnly: true}}
+      - {name: svid, emptyDir: {medium: Memory}}       # memory only, never on disk
+      - {name: secrets, emptyDir: {medium: Memory}}
+      - {name: config, configMap: {name: vault-client-config}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: visitor, namespace: demo, labels: {app: visitor, vault-client: "true"}}
+spec:
+  serviceAccountName: visitor
+  automountServiceAccountToken: false
+  securityContext: {runAsUser: 1000, runAsGroup: 1000}
+  initContainers:
+  - name: spiffe-helper
+    image: ghcr.io/spiffe/spiffe-helper:0.12.4
+    restartPolicy: Always
+    args: ["-config", "/config/helper.conf"]
+    startupProbe:
+      httpGet: {path: /ready, port: 8081}
+      periodSeconds: 2
+      failureThreshold: 90
+    volumeMounts:
+    - {name: spiffe-socket, mountPath: /spiffe, readOnly: true}
+    - {name: svid, mountPath: /svid}
+    - {name: config, mountPath: /config}
+  containers:
+  - name: vault                                # just the vault command, to try things by hand
+    image: hashicorp/vault:2.2.3
+    command: ["sleep", "infinity"]
+    env:
+    - {name: VAULT_ADDR, value: "https://vault.vault.svc:8200"}
+    - {name: VAULT_CACERT, value: /svid/ca.crt}
+    - {name: HOME, value: /tmp}
+    volumeMounts:
+    - {name: svid, mountPath: /svid, readOnly: true}
+  volumes:
+  - {name: spiffe-socket, csi: {driver: csi.spiffe.io, readOnly: true}}
+  - {name: svid, emptyDir: {medium: Memory}}
+  - {name: config, configMap: {name: vault-client-config}}

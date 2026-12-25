@@ -76,11 +76,15 @@ vm_secret() {
   local bundle; bundle=$(mktemp)
   kubectl -n $SPIRE_NS get cm spire-bundle -o jsonpath='{.data.bundle\.spiffe}' >"$bundle"
   [ -s "$bundle" ] || die "SPIRE has not published its trust bundle yet. Did ./12-spire.sh install finish?"
+  # Module 14 adds a key named "vault". Keep it, or PostgreSQL would lock Vault out.
+  local vault keep=(); vault=$(kubectl -n $NS get secret dbvm-spiffe -o go-template='{{with .data.vault}}{{. | base64decode}}{{end}}' 2>/dev/null || true)
+  [ -z "$vault" ] || keep=(--from-literal=vault="$vault")
   kubectl -n $NS create secret generic dbvm-spiffe --dry-run=client -o yaml \
     --from-literal=mode="$1" --from-file=bundle.spiffe="$bundle" \
     --from-file=spire/guest-setup.sh --from-file=spire/agent.conf \
     --from-file=spire/helper-vm.conf --from-file=spire/versions \
-    --from-file=$CA_DIR/node.crt --from-file=$CA_DIR/node.key | kubectl apply -f -
+    --from-file=$CA_DIR/node.crt --from-file=$CA_DIR/node.key \
+    ${keep[@]+"${keep[@]}"} | kubectl apply -f -
   rm -f "$bundle"
 }
 
@@ -214,6 +218,10 @@ lock)
   echo "Next: ./12-spire.sh test" ;;
 
 unlock) set_mode mixed ;;
+
+refresh)  # used by ./14-vault.sh: same mode, new contents on the spiffe disk
+  [ -f $CA_DIR/node.crt ] || die "$CA_DIR/ is missing. Run this in the folder where you ran ./12-spire.sh install."
+  set_mode "$(kubectl -n $NS get secret dbvm-spiffe -o go-template='{{.data.mode | base64decode}}')" ;;
 
 status)
   echo "== agents (one on the worker, one inside dbvm)"; spire agent list
