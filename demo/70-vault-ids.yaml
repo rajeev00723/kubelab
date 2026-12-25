@@ -1,0 +1,22 @@
+# Module 14: SPIRE identities for Vault itself and for the two demo workloads.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata: {name: vault}
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: vault}}
+  podSelector: {matchLabels: {app.kubernetes.io/name: vault}}
+  dnsNameTemplates: ["vault.vault.svc", "vault.vault.svc.cluster.local"]   # clients check these
+---
+# spiffe://kubelab.local/ns/demo/sa/report and .../sa/visitor. Both are genuine identities.
+# Vault has a role for report only.
+apiVersion: spire.spiffe.io/v1alpha1
+kind: ClusterSPIFFEID
+metadata: {name: demo-vault-clients}
+spec:
+  className: spire-system-spire
+  spiffeIDTemplate: "spiffe://{{ .TrustDomain }}/ns/{{ .PodMeta.Namespace }}/sa/{{ .PodSpec.ServiceAccountName }}"
+  namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: demo}}
+  podSelector: {matchLabels: {vault-client: "true"}}
+  jwtTtl: 5m         # the proof shown to Vault is worthless after five minutes

@@ -136,6 +136,38 @@ echo "spiffe  dbstatus.demo  app" >>$PG/pg_ident.conf
 grep -v '^host all all 0.0.0.0/0' $PG/pg_hba.conf.pre-spiffe >/tmp/hba
 echo "hostssl appdb app 0.0.0.0/0 cert map=spiffe" >>/tmp/hba
 [ "$MODE" = strict ] || echo "hostnossl all all 0.0.0.0/0 scram-sha-256" >>/tmp/hba
+
+# ---- 4. Vault (module 14). The key "vault" holds a first password for vault_admin, or "keep"
+# once Vault has replaced that password with one that only Vault knows.
+VAULT=$(cat $SRC/vault 2>/dev/null || true)
+sql() { sudo -u postgres psql -qX -v ON_ERROR_STOP=1 -d appdb "$@"; }
+if [ -n "$VAULT" ]; then
+  say "database roles for Vault"
+  # vault_readonly: what a Vault-made user may do. vault_admin: may create such users, and
+  # nothing else. It can't read the tables or change the users app and postgres.
+  sql <<'Q'
+SELECT 'CREATE ROLE vault_readonly NOLOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='vault_readonly') \gexec
+SELECT 'CREATE ROLE vault_admin' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='vault_admin') \gexec
+ALTER ROLE vault_admin LOGIN CREATEROLE;
+GRANT vault_readonly TO vault_admin WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;
+GRANT pg_signal_backend TO vault_admin;
+GRANT USAGE ON SCHEMA public TO vault_readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO vault_readonly;
+ALTER DEFAULT PRIVILEGES FOR ROLE app IN SCHEMA public GRANT SELECT ON TABLES TO vault_readonly;
+Q
+  # Set each first password once. Otherwise every reboot would undo Vault's own password.
+  SEEN=/etc/kubelab/vault-password.sha256
+  SUM=$(printf %s "$VAULT" | sha256sum)
+  if [ "$VAULT" != keep ] && [ "$(cat $SEEN 2>/dev/null)" != "$SUM" ]; then
+    printf "ALTER ROLE vault_admin PASSWORD '%s';\n" "$VAULT" | sql    # stdin, so sudo doesn't log it
+    mkdir -p /etc/kubelab && echo "$SUM" >$SEEN
+  fi
+  # Password logins for Vault and its users only, and only over TLS. "+" means "members of".
+  echo "hostssl appdb vault_admin,+vault_readonly 0.0.0.0/0 scram-sha-256" >>/tmp/hba
+else
+  sql -c "DO \$\$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname='vault_admin') THEN ALTER ROLE vault_admin NOLOGIN; END IF; END \$\$"
+fi
+
 cat /tmp/hba >$PG/pg_hba.conf && rm /tmp/hba     # cat keeps owner and mode
 systemctl reload postgresql
 say "DONE mode=$MODE"
