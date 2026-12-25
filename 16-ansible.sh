@@ -41,6 +41,24 @@ in_vm() { # $1 = VM, then a command. Without one you get a shell
     -o ProxyCommand="virtctl port-forward --stdio=true vm/$vm/$NS 22" "ubuntu@$vm" "$@"
 }
 title() { in_vm "$1" curl -s localhost | sed -n 's/.*<h1>\(.*\)<.h1>.*/\1/p'; }
+# macOS moves the memory of the Lima VMs to disk when it runs short. Inside them nothing shows it,
+# except that VMs hardly get anywhere.
+check_swap() {
+  local mb; mb=$(sysctl -n vm.swapusage 2>/dev/null | sed -n 's/.*used = \([0-9]*\).*/\1/p')
+  [ "${mb:-0}" -lt 4000 ] || echo "!! This Mac has $mb MB in swap, so new VMs may take very long to boot. See the gotchas in lessons/16-ansible.md"
+}
+# Ansible hides why a tunnel closes. This shows it, and how far the VM got with booting
+why_no_ssh() {
+  local vm out down=
+  for vm in $(vms); do
+    out=$(in_vm "$vm" true 2>&1 </dev/null) && continue
+    down=1; echo "!! No SSH to $vm: $(echo "$out" | grep -v '^$' | head -1)"
+    echo "   the last lines on its console:"
+    kubectl -n $NS logs -l "vmi.kubevirt.io/id=$vm" -c guest-console-log --tail=6 2>/dev/null | sed 's/^/      /'
+  done
+  [ -n "$down" ] || echo "All VMs answer now. If one was only slow to boot, run ./16-ansible.sh setup again."
+  check_swap
+}
 # Asks the Service from a pod, so a random web VM answers
 page() { kubectl -n demo exec web-client -- wget -qO- -T 4 http://web.$NS/ 2>/dev/null || true; }
 
@@ -59,7 +77,7 @@ install)
   echo; echo "Next: ./16-ansible.sh vms" ;;
 
 vms)
-  need_install
+  need_install; check_swap
   echo "== creating the VMs from ansible/vms.yml (1-3 min the first time)"
   if ! play vms.yml; then
     echo "!! Not finished. What Kubernetes says:"
@@ -72,7 +90,7 @@ vms)
 
 setup)
   need_vms; shift
-  play site.yml "$@"
+  play site.yml "$@" || { why_no_ssh; exit 1; }
   echo; echo "Next: ./16-ansible.sh test" ;;
 
 test)
