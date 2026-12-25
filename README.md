@@ -28,7 +28,7 @@ The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and 
 14. `./14-vault.sh install|db|app|test|creds|open|unseal`: Vault gives workloads short-lived database users in exchange for their SPIRE identity. Run `unseal` after every restart of the lab. Needs module 12. See `lessons/14-vault.md`.
 15. `./15-kyverno.sh install|report|enforce|test|warn`: Kyverno checks every new VM for a CPU count, memory and an `app` label. It warns first and refuses once you say `enforce`. Running VMs are left alone. See `lessons/15-kyverno.md`.
 
-`diagram/index.html` is an interactive 3D architecture diagram. Open it in a browser.
+`diagram/index.html` is an interactive 3D diagram of every component, with eight flows you can step through. Open it in a browser.
 
 Day to day: `limactl stop master worker` / `limactl start master worker`.
 Remove everything: `./99-teardown.sh`.
