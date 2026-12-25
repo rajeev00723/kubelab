@@ -9,7 +9,7 @@ They talk to each other over Lima's `user-v2` network (192.168.104.0/24, `lima-<
 The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and has `socketLB.hostNamespaceOnly=true` set for KubeVirt. Set `CNI=flannel` in `config.env` to use Flannel instead.
 
 ## Run (on the Mac, in this folder)
-1. Edit `config.env` to set CPU/RAM. Defaults: master 4 CPU/8 GiB, worker 6 CPU/12 GiB.
+1. Edit `config.env` to set CPU/RAM. Defaults: master 4 CPU/5 GiB, worker 6 CPU/12 GiB.
 2. `./01-create-vms.sh`: installs lima and kubectl through Homebrew if missing, creates the VMs, and checks `/dev/kvm`.
 3. `./02-install-kubernetes.sh`: installs Kubernetes, runs init and join, installs Cilium (and `cilium-cli` through Homebrew), and writes `~/.kube/config-kubevirt-lab`.
 4. `export KUBECONFIG=~/.kube/config-kubevirt-lab`
@@ -31,7 +31,8 @@ The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and 
 
 `diagram/index.html` is an interactive 3D diagram of every component, with nine flows you can step through. Open it in a browser.
 
-Day to day: `limactl stop master worker` / `limactl start master worker`.
+Day to day: `./lab.sh stop` and `./lab.sh start`. They shut the VMs down cleanly, unseal Vault, and start the VMs one at a time.
+Both nodes together may use 17 GiB. On a Mac with 24 GiB, quit big apps first: when macOS swaps, VMs hardly boot.
 Remove everything: `./99-teardown.sh`.
 
 ## Gotchas handled by the scripts

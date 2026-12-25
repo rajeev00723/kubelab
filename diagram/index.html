@@ -201,7 +201,7 @@ const slab=(n,x,w,d,vmd,name,info,key)=>{
   add(n+'vm',x-20,WY-20,w+40,vmd,36,36,2,'vm',name,n==='m'?'master VM':'worker VM',info,key,G,'w');
   add(n+'rt',x-6,WY-6,w+12,d+12,24,72,3,'rt','containerd 2.2 · kubelet 1.36','Node runtime ('+(n==='m'?'master':'worker')+')','containerd runs the containers, and the kubelet starts what the API server assigns to this node. SPIRE also asks the kubelet which pod is calling.','node-setup.sh',G,'w');
   add(n+'cil',x-6,WY-6,w+12,d+12,24,97,3.5,'cil','Cilium eBPF · Services, network policy, pod network','Cilium dataplane ('+(n==='m'?'master':'worker')+')','Runs in the kernel, in place of kube-proxy. It routes Services, enforces policies at each pod and VM interface, and tunnels traffic between the nodes.','cilium status',G,'w')};
-slab('m',MX,MW,MD,MD+40,'master · 4 CPU · 8 GiB','Ubuntu 24.04 in Lima, 192.168.104.1, node name lima-master. Only its port 6443 is forwarded to the Mac.','config.env: MASTER_CPUS, MASTER_MEMORY');
+slab('m',MX,MW,MD,MD+40,'master · 4 CPU · 5 GiB','Ubuntu 24.04 in Lima, 192.168.104.1, node name lima-master. Only its port 6443 is forwarded to the Mac.','config.env: MASTER_CPUS, MASTER_MEMORY');
 slab('w',WX,WW,WB-WY,WD,'worker · 6 CPU · 12 GiB · /dev/kvm','Ubuntu 24.04 in Lima, 192.168.104.3, node name lima-worker. It runs every VM and nearly every pod. Nested virtualization gives it /dev/kvm, so guests run on the real CPU.','config.env: WORKER_CPUS, WORKER_MEMORY');
 // Disks, on the front edge of the worker
 const DW=(WW-4*GAP)/5;
@@ -214,7 +214,7 @@ const DW=(WW-4*GAP)/5;
 // Mac, Lima, network, tools, internet
 const RIGHT=WX+WW+20,NETY=WY-20+MD+40,FY=BOT+30,MACD=FY+100+20;
 add('mac',0,20,RIGHT+40,MACD-20,18,0,0,'mac','MacBook Pro · Apple M5 Pro · macOS','MacBook Pro','Everything runs inside this machine. M3 and newer chips support nested virtualization, which KubeVirt needs here.','brew: lima, kubectl, helm, cilium-cli, hubble, k9s',G,'w');
-add('vz',20,40,RIGHT,BOT-40+14,18,18,1,'vz','Lima · Apple Virtualization.framework · nested virtualization on','Lima','Creates both VMs with Apple\'s hypervisor and switches nested virtualization on.','limactl stop master worker, limactl start master worker',G,'w');
+add('vz',20,40,RIGHT,BOT-40+14,18,18,1,'vz','Lima · Apple Virtualization.framework · nested virtualization on','Lima','Creates both VMs with Apple\'s hypervisor and switches nested virtualization on.','./lab.sh stop, ./lab.sh start',G,'w');
 add('net',MX+30,NETY+60,WX-20-MX-30,44,10,36,2,'net','','user-v2 network','Lima\'s network between the two VMs, 192.168.104.0/24. They find each other as lima-master.internal and lima-worker.internal.','--network=lima:user-v2 in 01-create-vms.sh',G);
 add('net2',MX+30,NETY,16,60,10,36,2,'net','','user-v2 network','The master\'s connection to the network between the VMs.','192.168.104.1',G);
 add('pf',MX+U+GAP+PW/2-7,NETY,14,FY-NETY,10,46,1.5,'pf','','Port forward 6443','The only port that leads from the Mac into the VMs. All web pages and tools below tunnel through it.','portForwards in 01-create-vms.sh',G);

@@ -63,6 +63,7 @@ At the end of every run, read the summary. `changed=0` means the VM was already 
 - **`Wait for SSH` fails.** The VM is still booting, or very slow. `setup` then shows the tunnel's own error and the VM's last
   console lines. Check the Mac too, with `sysctl vm.swapusage`: with several GB in swap, VMs crawl while the worker looks idle.
   Quit big apps, or give the Lima VMs less memory (`limactl edit --memory 5 master` while it is stopped).
+  `./lab.sh start` brings the VMs up one at a time and says how long each took.
 - **Let `setup` finish.** Stopping it (Ctrl+C) while it installs packages can leave dpkg half done, and the next run says so.
   Fix it with `./16-ansible.sh ssh web1 sudo dpkg --configure -a`, or restart the VM.
 - **Not dbvm.** Its password login, certificates and Vault users are set up by `spire/guest-setup.sh`. Two tools that write the
