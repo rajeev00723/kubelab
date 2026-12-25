@@ -6,7 +6,7 @@
   pre_tasks:
   - name: Wait for SSH
     ansible.builtin.wait_for_connection:
-      timeout: 600
+      timeout: 300
   - name: Wait for cloud-init to finish its first boot
     ansible.builtin.command: cloud-init status --wait
     register: cloud_init
