@@ -1,0 +1,23 @@
+# Sets up the inside of the VMs. Safe to run again: it changes only what is not as described.
+- name: Every VM
+  hosts: all
+  become: true
+  gather_facts: false       # needs a connection, so first wait for one
+  pre_tasks:
+  - name: Wait for SSH
+    ansible.builtin.wait_for_connection:
+      timeout: 600
+  - name: Wait for cloud-init to finish its first boot
+    ansible.builtin.command: cloud-init status --wait
+    register: cloud_init
+    changed_when: false
+    check_mode: false
+    failed_when: cloud_init.rc not in [0, 2]      # 2 = finished, with a warning
+  - name: Look at the VM
+    ansible.builtin.setup:
+  roles: [base]
+
+- name: Web servers
+  hosts: web
+  become: true
+  roles: [web]

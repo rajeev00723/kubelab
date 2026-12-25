@@ -1,0 +1,6 @@
+# ansible 15 brings the collections kubevirt.core and kubernetes.core with it
+ansible==15.1.0
+kubernetes==37.0.3
+jsonpatch==1.33
+# 51 makes Ansible print a deprecation warning on every run
+cryptography==50.0.2

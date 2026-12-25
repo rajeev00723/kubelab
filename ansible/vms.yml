@@ -1,0 +1,70 @@
+# Creates the VMs. Runs on the Mac and talks to the Kubernetes API.
+- name: Create the VMs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  tasks:
+  - name: Namespace and a Service in front of the web VMs
+    kubernetes.core.k8s:
+      definition:
+      - apiVersion: v1
+        kind: Namespace
+        metadata: {name: fleet}
+      - apiVersion: v1
+        kind: Service
+        metadata: {name: web, namespace: fleet}
+        spec:
+          selector: {app: web}
+          ports:
+          - {name: http, port: 80, targetPort: 80}
+
+  - name: VMs
+    kubevirt.core.kubevirt_vm:
+      name: "{{ item }}"
+      namespace: fleet
+      # The module puts the labels on the VM and on its template. Kyverno (module 15) asks for "app"
+      labels: {app: web, setup: ansible}
+      run_strategy: Always
+      spec:
+        domain:
+          cpu: {cores: "{{ fleet_cores }}"}
+          memory: {guest: "{{ fleet_memory }}"}
+          devices:
+            disks:
+            - {name: containerdisk, disk: {bus: virtio}}
+            - {name: cloudinitdisk, disk: {bus: virtio}}
+            interfaces:
+            - {name: default, masquerade: {}}
+        networks:
+        - {name: default, pod: {}}
+        volumes:
+        - name: containerdisk
+          containerDisk: {image: "quay.io/containerdisks/ubuntu:24.04"}
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            # Only what Ansible needs to get in. Everything else is Ansible's job.
+            userData: |
+              #cloud-config
+              hostname: {{ item }}
+              password: ubuntu
+              chpasswd: {expire: false}
+              ssh_authorized_keys:
+              - {{ lookup('file', playbook_dir ~ '/../.ansible/id_ed25519.pub') }}
+              bootcmd:
+              # The disk is new after every restart, so a round of automatic updates would be lost
+              # again. It would also use the CPU and hold apt's lock just when Ansible needs it.
+              - systemctl mask --now apt-daily.timer apt-daily-upgrade.timer
+    loop: "{{ fleet_vms }}"
+
+  - name: Wait until they run
+    kubernetes.core.k8s_info:
+      api_version: kubevirt.io/v1
+      kind: VirtualMachine
+      name: "{{ item }}"
+      namespace: fleet
+      wait: true
+      wait_condition: {type: Ready, status: "True"}
+      wait_timeout: 600
+    loop: "{{ fleet_vms }}"

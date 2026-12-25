@@ -1,0 +1,17 @@
+# The inventory: which machines Ansible looks after. Nothing is listed by hand. The plugin asks the
+# Kubernetes API for every VM in "fleet" with the label setup=ansible. The file name must end in kubevirt.yml.
+plugin: kubevirt.core.kubevirt
+name: kubelab
+namespaces: [fleet]
+label_selector: setup=ansible
+host_format: "{name}"
+# A VM with the label app=web lands in the group "web"
+keyed_groups:
+- key: vm_labels.app
+  prefix: ""
+  separator: ""
+# The Mac can't reach pod addresses, so SSH goes through the Kubernetes API with virtctl
+compose:
+  ansible_host: inventory_hostname ~ '.fleet'
+  ansible_ssh_common_args: >-
+    '-o ProxyCommand="virtctl port-forward --stdio=true vm/' ~ inventory_hostname ~ '/fleet 22"'

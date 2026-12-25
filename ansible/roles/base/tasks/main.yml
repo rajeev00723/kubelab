@@ -1,0 +1,26 @@
+- name: Packages
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 900       # in case Ubuntu's own updates are using apt
+
+- name: Guest agent runs, so KubeVirt can look inside the VM
+  ansible.builtin.service: {name: qemu-guest-agent, state: started}
+
+- name: SSH with keys only
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/00-lab.conf      # the first setting wins, so 00
+    content: |
+      PasswordAuthentication no
+      PermitRootLogin no
+    mode: "0644"
+    validate: sshd -t -f %s
+  notify: Restart ssh
+
+- name: Login message
+  ansible.builtin.copy:
+    dest: /etc/motd
+    content: |
+      {{ inventory_hostname }} is set up by Ansible (kubelab, module 16). Changes made by hand are undone.
+    mode: "0644"
