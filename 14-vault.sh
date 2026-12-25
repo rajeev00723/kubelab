@@ -18,8 +18,7 @@ export HOMEBREW_NO_AUTO_UPDATE=1
 NS=demo
 VNS=vault
 CHART_VERSION=0.35.0        # the image version, Vault 2.2.3, is in vault/values.yaml
-CHART=${CHART:-vault}
-CHART_REPO=https://helm.releases.hashicorp.com
+CHART_REPO=${CHART_REPO:-https://helm.releases.hashicorp.com}
 KEYS=.vault-keys            # in .gitignore
 UI_PORT=${UI_PORT:-8098}
 REPORT_ID=spiffe://kubelab.local/ns/demo/sa/report
@@ -87,8 +86,10 @@ install)
   kubectl create ns $VNS --dry-run=client -o yaml | kubectl apply -f -
   kubectl apply -f demo/70-vault-ids.yaml -f vault/sidecars.yaml
   echo "== Vault, chart $CHART_VERSION"
-  if [ -d "$CHART" ]; then SRC=(); else SRC=(--repo "$CHART_REPO" --version "$CHART_VERSION"); fi
-  helm upgrade --install vault "$CHART" ${SRC[@]+"${SRC[@]}"} -n $VNS -f vault/values.yaml --hide-notes
+  # From another folder on purpose: helm would take our own folder vault/ for the chart
+  ( LAB=$PWD; cd /
+    helm upgrade --install vault vault --repo "$CHART_REPO" --version $CHART_VERSION \
+      -n $VNS -f "$LAB/vault/values.yaml" --hide-notes )
   echo "== waiting for Vault to start (1-4 min the first time)"
   wait_for 300 is_up || { kubectl -n $VNS describe pod vault-0 | tail -15; die "Vault did not start."; }
 
