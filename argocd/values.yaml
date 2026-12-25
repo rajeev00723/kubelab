@@ -1,0 +1,23 @@
+# Helm values for Argo CD (./13-argocd.sh install), sized for the Mac lab.
+configs:
+  cm:
+    # How often Argo CD looks at Git. The default is 2-3 minutes. A webhook from GitHub would be
+    # instant, but GitHub can't reach a cluster on your Mac.
+    timeout.reconciliation: 60s
+    timeout.reconciliation.jitter: 0s
+  params:
+    server.insecure: true     # plain HTTP inside the port-forward, so no certificate warning
+
+# Not needed here: single sign-on, generated Applications, and messages to Slack or mail.
+dex: {enabled: false}
+applicationSet: {replicas: 0}
+notifications: {enabled: false}
+
+controller:
+  resources: {requests: {cpu: 50m, memory: 256Mi}}
+server:
+  resources: {requests: {cpu: 20m, memory: 64Mi}}
+repoServer:
+  resources: {requests: {cpu: 20m, memory: 96Mi}}
+redis:
+  resources: {requests: {cpu: 10m, memory: 32Mi}}

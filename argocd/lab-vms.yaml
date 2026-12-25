@@ -1,0 +1,38 @@
+# Everything in gitops/vms/ runs in the namespace "vms". Git is in charge:
+# a new file creates a VM, a changed file changes it, a deleted file deletes it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: lab-vms, namespace: argocd}
+spec:
+  description: VMs without data worth keeping. Fully automatic.
+  # The limits of what Git can do here, whatever someone commits.
+  sourceRepos: ["https://github.com/rajeev00723/kubelab"]
+  destinations: [{server: "https://kubernetes.default.svc", namespace: vms}]
+  clusterResourceWhitelist: [{group: "", kind: Namespace, name: vms}]
+  namespaceResourceWhitelist:
+  - {group: kubevirt.io, kind: VirtualMachine}
+  - {group: "", kind: Service}
+  # KubeVirt makes these from the VM. Argo CD hides kinds that aren't on this list, so they are
+  # here to make the running VM and its pod visible in the UI.
+  - {group: kubevirt.io, kind: VirtualMachineInstance}
+  - {group: "", kind: Pod}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: lab-vms
+  namespace: argocd
+  # Deleting this Application also deletes its VMs.
+  finalizers: [resources-finalizer.argocd.argoproj.io/foreground]
+spec:
+  project: lab-vms
+  source:
+    repoURL: https://github.com/rajeev00723/kubelab
+    targetRevision: main
+    path: gitops/vms
+  destination: {server: "https://kubernetes.default.svc", namespace: vms}
+  syncPolicy:
+    automated:
+      prune: true      # file gone from Git -> VM deleted
+      selfHeal: true   # changed by hand -> put back
+    syncOptions: [CreateNamespace=true]

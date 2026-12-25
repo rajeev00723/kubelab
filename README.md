@@ -24,6 +24,7 @@ The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and 
 10. `./08-cdi.sh install|db|test|status`: local-path storage + CDI, then rebuilds the DB VM on persistent DataVolumes and proves a row survives `virtctl restart`. See `lessons/08-cdi.md`.
 11. `./11-monitoring.sh install|test|open|load|alert`: Prometheus and Grafana for the nodes and VMs, with a lab dashboard and two VM alerts. Needs module 08. See `lessons/11-monitoring.md`.
 12. `./12-spire.sh install|vm|app|test|gui|lock`: SPIFFE/SPIRE. dbstatus and PostgreSQL in the VM authenticate with short-lived certificates instead of a password. `gui` shows it live in the browser. Needs module 08. See `lessons/12-spire.md`. (09 and 10 are reserved for live migration and egress policy.)
+13. `./13-argocd.sh install|test|dbvm|open|status`: Argo CD creates and repairs VMs from `gitops/vms/` in this repo on GitHub. It can also watch the database VM without changing it. See `lessons/13-argocd.md`.
 
 `diagram/index.html` is an interactive 3D architecture diagram. Open it in a browser.
 
