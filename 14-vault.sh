@@ -181,7 +181,7 @@ test)
   JSON=$(v read -format=json database/creds/human)
   U=$(echo "$JSON" | field username); P=$(echo "$JSON" | field password); L=$(echo "$JSON" | field lease_id)
   expect "new user $U can log in" '^1$' "$(psql_as "$U" "$P" 'select 1')"
-  quiet v lease revoke "$L"
+  quiet v lease revoke -sync "$L"      # -sync: wait until PostgreSQL has dropped the user
   expect "after the revoke it can't, the user is gone" 'no pg_hba.conf entry' "$(psql_as "$U" "$P" 'select 1')"
   echo "== 5) report reads the stored secret, and Vault's audit log knows who asked"
   kubectl -n $NS exec deploy/report -c vault-agent -- sh -c '
