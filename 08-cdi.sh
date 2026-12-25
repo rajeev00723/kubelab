@@ -45,6 +45,15 @@ db)
   # Re-running this is safe and keeps the persistent disks.
   if kubectl -n $NS get vm dbvm >/dev/null 2>&1 && \
      [ -z "$(kubectl -n $NS get vm dbvm -o jsonpath='{.spec.dataVolumeTemplates}')" ]; then
+    # The disks belong to the VM object, so deleting the VM would delete them too.
+    DISKS=$(kubectl -n $NS get pvc dbvm-root dbvm-pgdata --ignore-not-found -o name)
+    if [ -n "$DISKS" ]; then
+      FILE=demo/50-dbvm-persistent.yaml
+      [ -z "$(kubectl -n $NS get secret dbvm-spiffe --ignore-not-found -o name)" ] || FILE=demo/61-dbvm-spiffe.yaml
+      echo "dbvm runs without its persistent disks, but they still exist. Replacing dbvm would delete them, so nothing was changed." >&2
+      echo "To give dbvm its disks back:  kubectl apply -f $FILE && virtctl -n $NS restart dbvm" >&2
+      exit 1
+    fi
     echo "== removing the old containerDisk dbvm (its data was never persistent anyway)"
     kubectl -n $NS delete vm dbvm --wait
     kubectl -n $NS wait vmi/dbvm --for=delete --timeout=3m 2>/dev/null || true

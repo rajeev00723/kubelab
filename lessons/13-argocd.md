@@ -57,6 +57,6 @@ That is the job of a secrets manager such as Vault.
   Run `./13-argocd.sh dbvm` to link it again.
 - **`./12-spire.sh uninstall` and `./08-cdi.sh db`** apply the older `demo/50` file, so `dbvm` differs from Git after them. Don't press
   Sync then: it would bring the SPIRE disk back.
-- **The protection covers Argo CD only.** `kubectl delete vm dbvm` and `./04-demo.sh clean` still delete the database.
+- **The protection covers Argo CD only.** `kubectl delete vm dbvm` and `./04-demo.sh clean --delete-database` still delete the database.
 - **gitvm shows Suspended:** it is switched off or paused.
 - In a datacenter you add company login (SSO), a webhook from Git instead of polling, and reviewed pull requests as the only way to change `main`.

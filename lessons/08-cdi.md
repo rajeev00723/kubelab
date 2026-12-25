@@ -44,6 +44,8 @@ or rebuild the OS disk without touching it.
 
 ## Gotchas
 - If the import fails, read the importer pod log: `kubectl -n demo logs -f -l app=containerized-data-importer`. Common causes: the node can't reach cloud-images.ubuntu.com, or the disk is full (`limactl shell worker df -h /opt`).
-- Re-running `./04-demo.sh` puts the old containerDisk dbvm back. Run `./08-cdi.sh db` again after it.
+- **`./04-demo.sh` is only for the first build.** It would put the old containerDisk dbvm back, so it refuses once the persistent
+  disks exist. Use `./07-policy.sh` to switch the policies.
+- `./08-cdi.sh db` refuses to replace a dbvm whose persistent disks still exist, and prints how to give the VM its disks back.
 - Don't `kubectl delete vm dbvm` unless you want the data gone (dataVolumeTemplates are owned by the VM).
 - **VM comes back from a restart with no network** (connections to `db` time out, not refused): KubeVirt gives the VM a new MAC address on each restart, and the network config cloud-init wrote on first boot matches the old one. The `any-mac` line in `bootcmd` fixes this, and also repairs a VM that is already cut off.

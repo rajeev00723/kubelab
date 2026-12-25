@@ -209,11 +209,10 @@ The scripts create them in this folder on your Mac. Git ignores them, and they m
 | `.lab-vms` | Which VMs `lab.sh stop` switched off | Start those VMs by hand |
 
 ### What affects what
-- **`kubectl delete vm dbvm` deletes the database.** The disks belong to the VM object. `./04-demo.sh clean` deletes the whole
-  namespace `demo`, database included. Restarting or stopping the VM is safe.
-- **Don't run `./04-demo.sh` again once `dbvm` has persistent disks (module 08).** It puts the first version of `dbvm`, without those disks,
-  back in place. `./08-cdi.sh db` then deletes that VM to build the persistent one again, and the old disks go with it. To switch
-  the policies, use `./07-policy.sh` instead.
+- **`kubectl delete vm dbvm` deletes the database.** The disks belong to the VM object. `./04-demo.sh clean --delete-database`
+  deletes the whole namespace `demo`, database included. Restarting or stopping the VM is safe.
+- **`./04-demo.sh` is only for the first build.** Once `dbvm` has persistent disks (module 08), it refuses to run, because it would put the
+  first version of `dbvm` back. To switch the policies, use `./07-policy.sh`.
 - **`./12-spire.sh lock` turns the password `apppass` off.** Adminer with that password, and `./08-cdi.sh db` and `test`, fail
   until `./12-spire.sh unlock`.
 - **Argo CD reads GitHub, not this folder.** A change in `gitops/vms/` counts once it is on `main`. If you use a fork, install with
@@ -291,7 +290,7 @@ Each lesson has a longer list for its own module.
 
 - **One module:** modules 11 to 16 have `uninstall`. Module 14 needs module 12, so remove 14 first. `./13-argocd.sh uninstall` removes
   `gitvm`, `./16-ansible.sh uninstall` removes `web1` and `web2`, and `./14-vault.sh uninstall` deletes everything stored in Vault.
-- **The demo:** `./04-demo.sh clean`, including the database.
+- **The demo:** `./04-demo.sh clean`. Once the database has persistent disks, it asks for `--delete-database` too.
 - **Everything:** `./99-teardown.sh` deletes both nodes with all their data, and the kubeconfig. It asks nothing and can't be undone. The
   tools from Homebrew and the hidden folders listed above stay on the Mac.
 
