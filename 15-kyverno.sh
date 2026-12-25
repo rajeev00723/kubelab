@@ -5,6 +5,8 @@
 #   ./15-kyverno.sh enforce    refuse VMs that break a rule (running VMs are left alone)
 #   ./15-kyverno.sh test       ask the API server about good and bad VMs, without creating any
 #   ./15-kyverno.sh warn       back to warnings only
+#   ./15-kyverno.sh ui         the policies and reports in the browser (Ctrl+C stops). Changes no policy
+#   ./15-kyverno.sh ui-off     remove that web page again, to free its memory
 #   ./15-kyverno.sh status     pods, policies, exceptions
 #   ./15-kyverno.sh uninstall  remove the policies, the reports and Kyverno
 set -euo pipefail
@@ -14,6 +16,9 @@ export HOMEBREW_NO_AUTO_UPDATE=1
 NS=kyverno
 CHART_VERSION=3.10.0        # Kyverno 1.20.0
 CHART_REPO=${CHART_REPO:-https://kyverno.github.io/kyverno/}
+UI_CHART_VERSION=3.11.2     # Policy Reporter
+UI_CHART_REPO=${UI_CHART_REPO:-https://kyverno.github.io/policy-reporter}
+UI_PORT=${UI_PORT:-8099}
 VM_POLICIES="vm-size vm-app-label"      # these can refuse. image-tag only reports
 
 die() { echo "$*" >&2; exit 1; }
@@ -156,6 +161,35 @@ test)
   file_ok demo/61-dbvm-spiffe.yaml demo
   exit $FAIL ;;
 
+ui)
+  kubectl get validatingpolicy $VM_POLICIES >/dev/null 2>&1 || die "Run ./15-kyverno.sh install first."
+  # Three pods: one reads the reports, one the policies, one is the page
+  if [ "$(kubectl -n $NS get deploy policy-reporter policy-reporter-kyverno-plugin policy-reporter-ui -o jsonpath='{.items[*].status.availableReplicas}' 2>/dev/null)" != "1 1 1" ]; then
+    command -v helm >/dev/null || brew install helm
+    echo "== Policy Reporter, chart $UI_CHART_VERSION (1-3 min the first time, it downloads images)"
+    HERE=$PWD
+    (cd / && KUBECONFIG="${KUBECONFIG/#\~/$HOME}" \
+      helm upgrade --install policy-reporter policy-reporter --repo "$UI_CHART_REPO" --version $UI_CHART_VERSION \
+      -n $NS -f "$HERE/policies/ui-values.yaml" --wait --timeout 10m >/dev/null) \
+      || { kubectl -n $NS get pods -o wide; kubectl -n $NS get events --field-selector type=Warning | tail -8; exit 1; }
+  fi
+  kubectl -n $NS port-forward svc/policy-reporter-ui "$UI_PORT:8080" >/dev/null & PF=$!
+  trap 'kill $PF 2>/dev/null || true' EXIT
+  sleep 3
+  kill -0 $PF 2>/dev/null || die "Port $UI_PORT is taken. Try: UI_PORT=8110 ./15-kyverno.sh ui"
+  cat <<MSG
+
+  Policy Reporter   http://localhost:$UI_PORT
+
+Ctrl+C stops the page. Its pods keep running until ./15-kyverno.sh ui-off
+MSG
+  if command -v open >/dev/null; then open "http://localhost:$UI_PORT"; fi
+  wait $PF ;;
+
+ui-off)
+  helm -n $NS uninstall policy-reporter --ignore-not-found --wait --timeout 3m
+  echo "The web page is gone. Kyverno, the policies and the reports are untouched." ;;
+
 status)
   kubectl -n $NS get pods -o wide
   echo "== policies"; kubectl get validatingpolicies
@@ -168,6 +202,7 @@ uninstall)
     kubectl -n $NS delete policyexceptions.policies.kyverno.io --all
     kubectl delete -f policies/vm-size.yaml -f policies/vm-app-label.yaml -f policies/image-tag.yaml --ignore-not-found
   fi
+  helm -n $NS uninstall policy-reporter --ignore-not-found --wait --timeout 3m
   helm -n $NS uninstall kyverno --ignore-not-found --wait --timeout 5m
   # Kyverno removes these itself, unless it was broken. A leftover would block every new VM.
   kubectl delete validatingwebhookconfigurations,mutatingwebhookconfigurations -l webhook.kyverno.io/managed-by=kyverno
@@ -175,5 +210,5 @@ uninstall)
   kubectl get crd -o name | grep -E '\.kyverno\.io$' | xargs kubectl delete --ignore-not-found || true
   kubectl delete ns $NS --ignore-not-found ;;
 
-*) sed -n '2,9p' "$0"; exit 1 ;;
+*) sed -n '2,11p' "$0"; exit 1 ;;
 esac

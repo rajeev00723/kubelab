@@ -1,0 +1,12 @@
+# Helm values for Policy Reporter (./15-kyverno.sh ui), the web page for Kyverno's reports.
+# Three small pods. They only read: nobody can change a policy from the page.
+resources: {requests: {cpu: 10m, memory: 64Mi}, limits: {memory: 256Mi}}
+ui:
+  enabled: true
+  name: kubelab
+  resources: {requests: {cpu: 10m, memory: 48Mi}, limits: {memory: 128Mi}}
+plugin:
+  # Adds the list of policies, with their rules and YAML
+  kyverno:
+    enabled: true
+    resources: {requests: {cpu: 10m, memory: 48Mi}, limits: {memory: 128Mi}}

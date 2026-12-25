@@ -36,6 +36,19 @@ VM that breaks a rule can still be started, stopped and deleted.
 ```
 Warn, look at the report, fix, then enforce. In a real cluster weeks can pass between the first step and the last.
 
+## In the browser
+```
+./15-kyverno.sh ui        # http://localhost:8099, Ctrl+C stops
+./15-kyverno.sh ui-off    # removes it and frees its memory
+```
+This is Policy Reporter, a separate project from the Kyverno team. It adds three small pods to the namespace `kyverno`.
+- **Dashboard:** how many checks pass and fail, for each namespace.
+- **KyvernoValidatingPolicy**, under Policy Dashboard: the three policies. Click one for its YAML, its mode
+  (`Deny` or `Warn`), and which VMs or pods pass or fail.
+
+The page only reads. Rules are still changed in `policies/` and with `enforce` and `warn`. It shows what exists in the
+cluster, so a VM that was refused is not on it.
+
 ## What to try
 1. **Read the report.** `testvm` was created without a label, so it should be on the list. Fix it with
    `kubectl apply -f testvm.yaml` (the file has the label now) and `virtctl restart testvm`.
