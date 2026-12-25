@@ -49,13 +49,14 @@ check_swap() {
 }
 # Ansible hides why a tunnel closes. This shows it, and how far the VM got with booting
 why_no_ssh() {
-  local vm out
+  local vm out down=
   for vm in $(vms); do
     out=$(in_vm "$vm" true 2>&1 </dev/null) && continue
-    echo "!! No SSH to $vm: $(echo "$out" | grep -v '^$' | head -1)"
+    down=1; echo "!! No SSH to $vm: $(echo "$out" | grep -v '^$' | head -1)"
     echo "   the last lines on its console:"
     kubectl -n $NS logs -l "vmi.kubevirt.io/id=$vm" -c guest-console-log --tail=6 2>/dev/null | sed 's/^/      /'
   done
+  [ -n "$down" ] || echo "All VMs answer now. If one was only slow to boot, run ./16-ansible.sh setup again."
   check_swap
 }
 # Asks the Service from a pod, so a random web VM answers
