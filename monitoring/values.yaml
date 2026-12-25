@@ -1,0 +1,56 @@
+# Helm values for kube-prometheus-stack (./11-monitoring.sh install), sized for the Mac lab.
+fullnameOverride: kps
+
+# --- What a kubeadm + Cilium lab can't offer. Without this, the lab shows false alarms.
+kubeProxy: {enabled: false}               # Cilium replaces kube-proxy
+# kubeadm binds these three to 127.0.0.1 on the master, so nothing else can scrape them.
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeEtcd: {enabled: false}
+
+# Sends alerts to mail, Slack and so on. In the lab you read alerts in Prometheus and Grafana.
+alertmanager: {enabled: false}
+defaultRules:
+  disabled: {PrometheusNotConnectedToAlertmanagers: true}
+
+prometheusOperator:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+
+prometheus:
+  serviceAccount:
+    name: prometheus-k8s                  # the name that 11-monitoring.sh gives to KubeVirt
+  prometheusSpec:
+    # Pick up every ServiceMonitor and rule in the cluster, not just this chart's own.
+    # KubeVirt and CDI create theirs without this chart's label.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    retention: 7d
+    retentionSize: 4GB
+    resources:
+      requests: {cpu: 100m, memory: 512Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path    # from module 08
+          accessModes: [ReadWriteOnce]
+          resources: {requests: {storage: 5Gi}}
+
+# Grafana keeps no data of its own: dashboards come from ConfigMaps, so they are code.
+# The chart makes up the admin password once. ./11-monitoring.sh open prints it.
+grafana:
+  fullnameOverride: grafana
+  defaultDashboardsTimezone: browser
+  resources:
+    requests: {cpu: 50m, memory: 192Mi}
+  sidecar:
+    dashboards: {enabled: true, label: grafana_dashboard}
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 10m, memory: 48Mi}
+
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}

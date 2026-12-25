@@ -1,0 +1,26 @@
+# Two alerts for the lab's VMs. KubeVirt adds its own for the KubeVirt components,
+# and the chart adds about a hundred for the nodes and Kubernetes.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: kubelab, namespace: monitoring}
+spec:
+  groups:
+  - name: kubelab
+    rules:
+    - alert: KubelabVMNotRunning
+      expr: sum by (namespace, name, status) (kubevirt_vm_info{status_group!="running"}) > 0
+      for: 1m
+      labels: {severity: warning}
+      annotations:
+        summary: "VM {{ $labels.namespace }}/{{ $labels.name }} is {{ $labels.status }}"
+        description: "Stopped, paused and broken VMs all count, also when you did it on purpose."
+    - alert: KubelabVMHighCPU
+      # CPU time per second, divided by the number of vCPUs
+      expr: |
+        100 * sum by (namespace, name) (rate(kubevirt_vmi_cpu_usage_seconds_total[2m]))
+          / count by (namespace, name) (count by (namespace, name, id) (kubevirt_vmi_vcpu_seconds_total)) > 80
+      for: 1m
+      labels: {severity: warning}
+      annotations:
+        summary: 'VM {{ $labels.namespace }}/{{ $labels.name }} uses {{ $value | printf "%.0f" }}% of its CPUs'
+        description: "Look for a runaway process in the guest, or give the VM more cores."
