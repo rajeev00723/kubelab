@@ -1,0 +1,7 @@
+# For vms.yml: the VMs to create. Add a name and run ./16-ansible.sh vms, then ./16-ansible.sh setup
+fleet_vms: [web1, web2]
+fleet_cores: 1
+fleet_memory: 768Mi
+
+# For the role "base": what every VM gets
+base_packages: [qemu-guest-agent, htop]

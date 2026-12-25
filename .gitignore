@@ -3,3 +3,4 @@
 config-kubevirt-lab
 .spire-ca/
 .vault-keys/
+.ansible/

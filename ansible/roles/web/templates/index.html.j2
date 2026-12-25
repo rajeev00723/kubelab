@@ -1,0 +1,4 @@
+<!doctype html>
+<title>{{ inventory_hostname }}</title>
+<h1>{{ page_message }}</h1>
+<p>This is {{ inventory_hostname }}, {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }} with kernel {{ ansible_facts.kernel }}.</p>

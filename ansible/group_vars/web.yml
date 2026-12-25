@@ -1,0 +1,2 @@
+# Only for VMs in the group "web"
+page_message: Hello from Ansible, version 1
