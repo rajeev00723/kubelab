@@ -1,0 +1,28 @@
+# Report only: container images should name a version. With "latest", or no tag at all, two pods made
+# from the same YAML can run different software.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: image-tag
+spec:
+  validationActions: [Audit]
+  # Never asked when a pod starts, so it can't slow down or block one. It only looks afterwards.
+  evaluation:
+    admission: {enabled: false}
+    background: {enabled: true}
+  autogen:
+    podControllers: {controllers: []}   # look at pods only, not at every Deployment as well
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+  variables:
+  - name: loose                         # images without a digest or a real tag
+    expression: >-
+      (object.spec.containers + object.spec.?initContainers.orValue([])).map(c, c.image)
+      .filter(i, !i.contains("@") && (!i.matches(":[^/:]+$") || i.endsWith(":latest")))
+  validations:
+  - expression: size(variables.loose) == 0
+    messageExpression: "'No fixed version: ' + variables.loose.join(', ')"

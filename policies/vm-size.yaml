@@ -1,0 +1,45 @@
+# A VM must say how many CPUs and how much memory it gets, and stay within what the lab can carry.
+# In KubeVirt "cores" is also the limit: a guest can't use more CPUs than it can see.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: vm-size
+spec:
+  validationActions: [Warn, Audit]      # ./15-kyverno.sh enforce turns Warn into Deny
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [kubevirt.io]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [virtualmachines]
+  matchConditions:
+  # Check a new VM, or a change to the size. An older VM that breaks the rule can still be started,
+  # stopped and deleted.
+  - name: new-or-resized
+    expression: >-
+      request.operation == "CREATE"
+      || object.spec.template.spec.domain.?cpu != oldObject.spec.template.spec.domain.?cpu
+      || object.spec.template.spec.domain.?memory != oldObject.spec.template.spec.domain.?memory
+      || object.spec.template.spec.domain.?resources != oldObject.spec.template.spec.domain.?resources
+  variables:
+  - name: domain
+    expression: object.spec.template.spec.domain
+  - name: cpus                          # 0 = not stated
+    expression: >-
+      has(variables.domain.cpu) && (has(variables.domain.cpu.cores) || has(variables.domain.cpu.sockets))
+      ? variables.domain.cpu.?cores.orValue(1) * variables.domain.cpu.?sockets.orValue(1) * variables.domain.cpu.?threads.orValue(1)
+      : 0
+  - name: memory                        # "0" = not stated. The same order as KubeVirt uses
+    expression: >-
+      string(variables.domain.?memory.?guest.orValue(
+      variables.domain.?resources.?requests.?memory.orValue(
+      variables.domain.?resources.?limits.?memory.orValue("0"))))
+  validations:
+  - expression: variables.cpus > 0
+    message: "Say how many CPUs the VM gets: spec.template.spec.domain.cpu.cores"
+  - expression: variables.cpus <= 4
+    messageExpression: "'The VM asks for ' + string(variables.cpus) + ' CPUs. The lab allows 4 at most.'"
+  - expression: quantity(variables.memory).isGreaterThan(quantity("0"))
+    message: "Say how much memory the VM gets: spec.template.spec.domain.memory.guest"
+  - expression: quantity(variables.memory).compareTo(quantity("4Gi")) <= 0
+    messageExpression: "'The VM asks for ' + variables.memory + ' of memory. The lab allows 4Gi at most.'"

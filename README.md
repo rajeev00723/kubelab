@@ -26,6 +26,7 @@ The stack is kubeadm, containerd and Cilium 1.20, which replaces kube-proxy and 
 12. `./12-spire.sh install|vm|app|test|gui|lock`: SPIFFE/SPIRE. dbstatus and PostgreSQL in the VM authenticate with short-lived certificates instead of a password. `gui` shows it live in the browser. Needs module 08. See `lessons/12-spire.md`. (09 and 10 are reserved for live migration and egress policy.)
 13. `./13-argocd.sh install|test|dbvm|open|status`: Argo CD creates and repairs VMs from `gitops/vms/` in this repo on GitHub. It can also watch the database VM without changing it. See `lessons/13-argocd.md`.
 14. `./14-vault.sh install|db|app|test|creds|open|unseal`: Vault gives workloads short-lived database users in exchange for their SPIRE identity. Run `unseal` after every restart of the lab. Needs module 12. See `lessons/14-vault.md`.
+15. `./15-kyverno.sh install|report|enforce|test|warn`: Kyverno checks every new VM for a CPU count, memory and an `app` label. It warns first and refuses once you say `enforce`. Running VMs are left alone. See `lessons/15-kyverno.md`.
 
 `diagram/index.html` is an interactive 3D architecture diagram. Open it in a browser.
 

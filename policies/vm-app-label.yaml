@@ -1,0 +1,22 @@
+# A VM needs the label "app" on its template. KubeVirt copies it to the pod the VM runs in, and that is
+# what Services and Cilium policies look for. Without it no network policy can tell the VM apart.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: vm-app-label
+spec:
+  validationActions: [Warn, Audit]
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [kubevirt.io]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [virtualmachines]
+  matchConditions:
+  - name: new-or-relabelled
+    expression: >-
+      request.operation == "CREATE"
+      || object.spec.template.?metadata.?labels != oldObject.spec.template.?metadata.?labels
+  validations:
+  - expression: object.spec.template.?metadata.?labels.?app.orValue("") != ""
+    message: "Give the VM the label app: spec.template.metadata.labels.app"
