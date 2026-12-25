@@ -9,6 +9,9 @@ kind: VirtualMachine
 metadata:
   name: dbvm
   namespace: demo
+  annotations:
+    # Module 13: Argo CD may never delete this VM, because its disks go with it.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   runStrategy: Always
   dataVolumeTemplates:

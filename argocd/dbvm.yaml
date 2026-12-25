@@ -1,0 +1,29 @@
+# The database VM, watched but not driven. Argo CD compares it with demo/61-dbvm-spiffe.yaml, the
+# file that ./12-spire.sh vm applies, and shows any difference. It changes nothing until you press Sync.
+#
+# Three things protect the data:
+#   - no "automated" block below, so no sync and no self-heal on its own
+#   - no finalizer, so deleting this Application leaves the VM alone
+#   - Prune=false,Delete=false on the VM itself (in demo/61), so Argo CD never deletes it
+# Its disks belong to the VM object: delete the VM and the database is gone.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata: {name: database, namespace: argocd}
+spec:
+  description: The database VM. Manual sync only.
+  sourceRepos: ["https://github.com/rajeev00723/kubelab"]
+  destinations: [{server: "https://kubernetes.default.svc", namespace: demo}]
+  # Only the VM. Its disks stay out of the UI, so nobody can delete them there.
+  namespaceResourceWhitelist: [{group: kubevirt.io, kind: VirtualMachine}]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: dbvm, namespace: argocd}
+spec:
+  project: database
+  source:
+    repoURL: https://github.com/rajeev00723/kubelab
+    targetRevision: main
+    path: demo
+    directory: {include: 61-dbvm-spiffe.yaml}
+  destination: {server: "https://kubernetes.default.svc", namespace: demo}

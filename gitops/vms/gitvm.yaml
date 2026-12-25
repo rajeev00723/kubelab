@@ -1,0 +1,64 @@
+# A VM that exists because this file is in Git. Argo CD creates it in the namespace "vms".
+# It serves one web page. Change the message below on GitHub and see lessons/13-argocd.md.
+#
+# The disk is a containerDisk, so nothing on it survives a restart. That is what makes this VM
+# safe to delete and rebuild from Git.
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: gitvm
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels: {app: gitvm}
+    spec:
+      domain:
+        cpu: {cores: 1}
+        devices:
+          disks:
+          - name: containerdisk
+            disk: {bus: virtio}
+          - name: cloudinitdisk
+            disk: {bus: virtio}
+          interfaces:
+          - name: default
+            masquerade: {}
+            ports:
+            - {name: http, port: 8000}
+        resources:
+          requests: {memory: 1Gi}
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: containerdisk
+        containerDisk: {image: quay.io/containerdisks/ubuntu:24.04}
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: ubuntu
+            chpasswd: {expire: false}
+            write_files:
+            - path: /srv/www/index.html
+              content: |
+                Hello from Git, version 1
+            - path: /etc/systemd/system/page.service
+              content: |
+                [Service]
+                ExecStart=/usr/bin/python3 -m http.server 8000 --directory /srv/www
+                Restart=always
+                [Install]
+                WantedBy=multi-user.target
+            runcmd:
+            - systemctl enable --now page.service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitvm
+spec:
+  selector: {app: gitvm}
+  ports:
+  - {name: http, port: 80, targetPort: 8000}
