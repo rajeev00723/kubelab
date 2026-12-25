@@ -5,6 +5,8 @@ metadata:
 spec:
   runStrategy: Always
   template:
+    metadata:
+      labels: {app: testvm}      # module 15 wants one on every VM
     spec:
       domain:
         cpu: {cores: 1}

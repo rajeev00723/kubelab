@@ -1,0 +1,14 @@
+# Lets one named VM be larger than vm-size allows. The label rule still applies to it.
+# It only works in the namespace kyverno (see policies/values.yaml).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: bigvm
+  namespace: kyverno
+spec:
+  policyRefs:
+  - {name: vm-size, kind: ValidatingPolicy}
+  matchConditions:
+  # Keep it in one expression. In the generated policy, two conditions would excuse a VM that meets either.
+  - name: only-demo-bigvm
+    expression: object.metadata.namespace == "demo" && object.metadata.name == "bigvm"

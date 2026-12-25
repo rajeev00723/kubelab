@@ -1,0 +1,22 @@
+# Helm values for Kyverno (./15-kyverno.sh install), sized for the Mac lab.
+admissionController: {replicas: 1}
+# Runs policies that change or create objects. The chart wants it, this module doesn't use it yet.
+backgroundController: {replicas: 1}
+# Only needed for policies that delete things on a schedule.
+cleanupController: {enabled: false}
+
+# Compares what already runs with the policies and writes the reports.
+reportsController:
+  replicas: 1
+  rbac:
+    clusterRole:
+      extraResources:
+      - apiGroups: [kubevirt.io]
+        resources: [virtualmachines]
+        verbs: [get, list, watch]
+
+features:
+  # Exceptions count only in the namespace kyverno, so a team can't excuse its own VMs.
+  policyExceptions: {enabled: true, namespace: kyverno}
+  # Guards the output of policies that create objects. We have none, so one check less in the API's way.
+  protectGenerationLabels: {enabled: false}
