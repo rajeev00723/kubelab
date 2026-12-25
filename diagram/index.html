@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KubeVirt lab architecture</title>
-<meta name="claude:search" content="An interactive 3D isometric architecture diagram of a two-node Kubernetes and KubeVirt lab on a MacBook, with Cilium, CDI, SPIRE, Vault, Argo CD, Kyverno, Prometheus and Grafana. Pick a flow, such as a certificate login or a VM created from Git, and step through it with animated arrows. Drag to rotate, click a block for details. Tables show who can reach the database and what fails when a part is down.">
+<meta name="claude:search" content="An interactive 3D isometric architecture diagram of a two-node Kubernetes and KubeVirt lab on a MacBook, with Cilium, CDI, SPIRE, Vault, Argo CD, Kyverno, Ansible, Prometheus and Grafana. Pick a flow, such as a certificate login or a VM created from Git, and step through it with animated arrows. Drag to rotate, click a block for details. Tables show who can reach the database and what fails when a part is down.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5e5250,#bfaea8);--teal:light-dark(#0d7680,#4db6c0);--claret:light-dark(#990f3d,#ff7a9f);--card:light-dark(#fff6f3,#2a201c);--rule:light-dark(#e3c4bb,#4a3a34)}
@@ -86,7 +86,7 @@ a{color:var(--teal)}
 <table><thead><tr><th>Address</th><th>What you see</th><th>Start it with</th></tr></thead><tbody id="ports"></tbody></table>
 <p class="hint">All of these are tunnels through the one forwarded port, 6443. Nothing listens on your network.</p></div>
 </section>
-<section><h2 class="s">Not in the picture</h2><p>Live migration and egress policies (modules 09 and 10) aren't built. Live migration also needs shared storage, because a local-path disk can't leave its node. Ansible will be added once it runs on the lab.</p></section>
+<section><h2 class="s">Not in the picture</h2><p>Live migration and egress policies (modules 09 and 10) aren't built. Live migration also needs shared storage, because a local-path disk can't leave its node.</p><p>Ansible with web1 and web2 (module 16) is drawn as it was built and tested outside the lab. The VMs exist in your lab once you have run <code>./16-ansible.sh vms</code>.</p></section>
 </main>
 <script>
 {
@@ -151,7 +151,8 @@ const ROWS=[
  ['kyverno','ky',['kya','kyr','kyb'],3,'Rules for what a VM must look like. At most 4 CPUs and 4Gi, both stated, and a label app. Module 15.'],
  ['vms','vmx',['gitvm'],1.5,'Everything in this namespace comes from Git, through Argo CD.'],
  ['default','vmx',['testvm'],1.5,'Holds only the first test VM.']],
-[['demo','app',['web','wc','dbs','rep','intr','strg','vis'],10,'The demo application: pods that may use the database, pods that may not, and the database VM.']]];
+[['demo','app',['web','wc','dbs','rep','intr','strg','vis'],8.5,'The demo application: pods that may use the database, pods that may not, and the database VM.'],
+ ['fleet','vmx',['web1','web2'],1.5,'Two web VMs that Ansible creates and sets up. Module 16.']]];
 
 // ---- Layout. A block is {id,x,y,w,d,h,z,lvl,c,label,cls,title,info,key,group}
 const B=[],ID={};
@@ -161,20 +162,21 @@ const WX=400,WY=80,WW=10*U+9*GAP;
 let y=WY+GAP,pods=[];
 for(const row of ROWS){
   const rows=row[0][0]==='demo'?2:1,depth=GAP+rows*(PD+GAP)+STRIP;
-  const free=WW-2*GAP-row.reduce((s,p)=>s+p[3]*U+GAP,0),gap=row.length>1?free/(row.length-1):0;
+  const free=WW-2*GAP-row.reduce((s,p)=>s+p[3]*U+GAP,0),gap=rows>1?GAP:free/(row.length-1);
   let x=WX+GAP;
   for(const[ns,c,ids,cols,info]of row){
-    const w=ns==='demo'?WW-2*GAP:cols*U+GAP;
+    const w=ns==='demo'?WW-3*GAP-row[1][3]*U-GAP:cols*U+GAP;
     add('ns-'+ns.split(' ')[0],x,y,w,depth,ZT-ZP,ZP,4,'plate',ns.replace('-storage',''),'Namespace '+ns,info,'kubectl -n '+ns.split(' ')[0]+' get pods','Namespaces','plate');
     ids.forEach((id,i)=>{
-      const per=ns==='demo'?4:9,px=x+GAP+(i%per)*U,py=y+GAP+Math.floor(i/per)*(PD+GAP);
+      const per=ns==='demo'?4:ns==='fleet'?1:9,px=x+GAP+(i%per)*U,py=y+GAP+Math.floor(i/per)*(PD+GAP);
       if(id==='gitvm')add(id,px,py,w-2*GAP,PD,52,ZT,5,'vmx','gitvm',"gitvm","A VM that exists because its file is in Git. It serves one web page. Its disk is disposable, so Argo CD may create, change and delete it freely.",'gitops/vms/gitvm.yaml, http://localhost:8097','Virtual machines');
       else if(id==='testvm')add(id,px,py,w-2*GAP,PD,52,ZT,5,'vmx','testvm',"testvm","The first VM of the lab: Ubuntu 24.04 with 1 CPU and 1 GiB. It starts from a container image, so nothing on its disk survives a restart.",'virtctl console testvm','Virtual machines');
+      else if(ns==='fleet')add(id,px,py,w-2*GAP,PD,52,ZT,5,'vmx',id,id,'A small Ubuntu VM with nginx, 1 CPU and 768 MiB. cloud-init only lets Ansible in, and Ansible does the rest. The disk is new after every restart, so run ./16-ansible.sh setup again to rebuild it.','./16-ansible.sh ssh '+id,'Virtual machines');
       else pods.push([id,px,py,id==='vault'?w-2*GAP:PW,ns==='demo'&&i>3?'bad':c,ns]);
     });
     if(ns==='demo'){
       const dx=x+GAP+4*U+70,dw=x+w-GAP-dx,dd=2*PD+GAP;
-      add('dbvm',dx,y+GAP,dw,dd,52,ZT,5,'vmx','dbvm · Ubuntu 24.04 · 2 CPUs · label app=db','dbvm, the database VM','A KubeVirt VM with PostgreSQL. Its pod carries the label app=db, so Services and network policies treat it like any pod. The worker sees the whole VM as one QEMU process, which is why it runs a SPIRE agent of its own. Argo CD watches it but changes nothing by itself.','demo/61-dbvm-spiffe.yaml, virtctl -n demo console dbvm','Virtual machines','n');
+      add('dbvm',dx,y+GAP,dw,dd,52,ZT,5,'vmx','dbvm · Ubuntu 24.04 · app=db','dbvm, the database VM','A KubeVirt VM with PostgreSQL. Its pod carries the label app=db, so Services and network policies treat it like any pod. The worker sees the whole VM as one QEMU process, which is why it runs a SPIRE agent of its own. Argo CD watches it but changes nothing by itself.','demo/61-dbvm-spiffe.yaml, virtctl -n demo console dbvm','Virtual machines','n');
       const sw=(dw-4*GAP)/3,sy=y+GAP+16;
       add('pg',dx+GAP,sy,sw,86,24,ZT+52,6,'pg','PostgreSQL 16 :5432','PostgreSQL 16, inside dbvm','Takes dbstatus by certificate, and report, Adminer and Vault by users that Vault manages. In mixed mode it also takes the old password on connections without TLS. In strict mode it doesn\'t.','./12-spire.sh lock (strict) or unlock (mixed)','Virtual machines');
       add('gsh',dx+2*GAP+sw,sy,sw,86,24,ZT+52,6,'sp','spiffe-helper','spiffe-helper, inside dbvm','Asks the VM\'s own SPIRE agent for a certificate, writes it where PostgreSQL can read it, and tells PostgreSQL to reload.','systemd service spiffe-helper','Virtual machines');
@@ -221,8 +223,9 @@ add('term',60,FY,330,96,40,18,1,'tool','Terminal: kubectl, virtctl, helm, k9s','
 add('brow',410,FY,330,96,40,18,1,'tool','Browser and Headlamp','Browser and Headlamp','Grafana, Argo CD, Vault, Adminer and Hubble UI open on localhost ports. Each is a kubectl port-forward through the API server. Headlamp is a desktop app that uses the same connection.','See the table "Where to look on the Mac"',T);
 add('eca',760,FY,250,96,40,18,1,'sp','.spire-ca/','Enrollment CA','Signs the certificate dbvm uses to prove which machine it is. Whoever has its key can enroll a machine as dbvm, so Git ignores the folder.','Made by ./12-spire.sh install',T);
 add('vk',1030,FY,250,96,40,18,1,'va','.vault-keys/','Vault\'s unseal key and root token','Opens everything in Vault. Lose it, and the secrets in Vault are gone. Git ignores the folder.','Used by ./14-vault.sh unseal',T);
+add('ans',1300,FY,330,96,40,18,1,'tool','Ansible and .ansible/','Ansible','Creates web1 and web2, then sets up what is inside them over SSH. It runs only when you start it. The folder .ansible/ holds Ansible itself and its SSH key, so Git ignores it.','./16-ansible.sh setup. Playbooks in ansible/',T);
 add('gh',620,MACD+34,400,96,40,0,1,'ext','GitHub: rajeev00723/kubelab, main','GitHub: the kubelab repo','What Argo CD treats as the truth for VMs. A change counts once it is on main.','github.com/rajeev00723/kubelab','Internet');
-add('reg',1040,MACD+34,400,96,40,0,1,'ext','Image registries and cloud-images.ubuntu.com','Registries and the Ubuntu image site','containerd pulls container images from here, including the disks of testvm and gitvm. CDI downloads the Ubuntu cloud image for dbvm.','quay.io, ghcr.io, docker.io, cloud-images.ubuntu.com','Internet');
+add('reg',1040,MACD+34,400,96,40,0,1,'ext','Image registries and cloud-images.ubuntu.com','Registries and the Ubuntu image site','containerd pulls container images from here, including the disks of testvm, gitvm, web1 and web2. CDI downloads the Ubuntu cloud image for dbvm.','quay.io, ghcr.io, docker.io, cloud-images.ubuntu.com','Internet');
 
 // ---- Flows: steps are [from, to, title, text, denied?]
 const FLOWS=[
@@ -245,6 +248,16 @@ tip:'A VM is a pod with QEMU inside. That is why Services, network policies, met
 ['argoc','gitvm','Changes by hand are undone','Stop gitvm with virtctl, and Argo CD starts it again.'],
 ['argoc','dbvm','dbvm is only watched','Differences show as OutOfSync, and nothing happens until you press Sync. Argo CD may never delete it, because its disks would go with it.']],
 tip:'One tool, two rules. A VM you can rebuild gets automatic repair, and a VM with data gets a person in the loop.'},
+{id:'ansible',n:'Set up VMs with Ansible',lead:'Ansible creates web1 and web2, then installs and repairs what is inside them.',s:[
+['ans','api','The playbook asks for two VMs','./16-ansible.sh vms sends web1 and web2 to the API server, like kubectl would.'],
+['api','kya','Kyverno checks them too','Both state 1 CPU and 768 MiB, and carry the label app=web, so they pass.'],
+['vh','web1','The VMs boot nearly empty','cloud-init sets a console password, turns off automatic updates and adds Ansible\'s SSH key. Nothing else is set up yet.'],
+['ans','api','Ansible looks up its machines','./16-ansible.sh setup asks Kubernetes for VMs in fleet with the label setup=ansible. There is no list to maintain.'],
+['ans','api','SSH goes through the API server','The Mac can\'t reach pod addresses, so virtctl port-forward carries each SSH connection. No port is opened.'],
+['vapi','web1','virt-api connects to port 22','It passes the SSH traffic on to web1. Ansible installs nginx, the page and the guest agent.'],
+['vapi','web2','web2 gets the same','Same roles, same result, at the same time.'],
+['ans','web1','Damage is repaired','Change something in web1 by hand and run setup again. Only the difference is put back, and web2 reports changed=0.']],
+tip:'Argo CD sees the VM from outside: its size, its disks, on or off. Ansible sees the inside: packages, files, services. Unlike Argo CD, it does nothing until you run it.'},
 {id:'policy-check',n:'Refuse a bad VM',lead:'Someone asks for a VM with 16 CPUs.',s:[
 ['term','api','The request arrives','It makes no difference whether it comes from kubectl, a script or Argo CD. There is only one door.'],
 ['api','kya','The API server asks Kyverno','The policies vm-size and vm-app-label cover new VMs, and changes to the size or the labels.'],
@@ -325,7 +338,8 @@ $('ports').innerHTML=[
 ['8090','dbstatus','./07-policy.sh app'],
 ['8095','Live SPIRE demo','./12-spire.sh gui'],
 ['8096, 8097','Argo CD, gitvm\'s page','./13-argocd.sh open'],
-['8098','Vault','./14-vault.sh open']
+['8098','Vault','./14-vault.sh open'],
+['8101, 8102','Pages of web1 and web2','./16-ansible.sh open']
 ].map(r=>row('localhost:'+r[0],['Shows',r[1]],['Start',`<code>${r[2]}</code>`])).join('');
 
 // ---- Build the 3D blocks
@@ -416,7 +430,7 @@ function setStep(i){
   flow.s.forEach((_,n)=>$('s'+n).onclick=()=>{stop();setStep(n)});
   if(had&&$(had)&&$('panel').contains($(had)))($(had).disabled?$('fp'):$(had)).focus({preventScroll:true});
   wake()}
-function intro(){$('panel').innerHTML=`<h2>How to read it</h2><p>Bottom to top: the Mac, Lima, the two VMs, containerd, Cilium, and then the pods. Dark red blocks are the three VMs that KubeVirt runs.</p><p>Every request to change something goes through <b>kube-apiserver</b> on the master. Every VM and nearly every pod runs on the <b>worker</b>.</p><p>New to it? Start with <b>Create a VM</b>, then <b>Certificate login</b>.</p><p class="k" style="margin:0">The arrows show who starts the conversation, or who hands something over. A dashed red arrow is refused.</p>`}
+function intro(){$('panel').innerHTML=`<h2>How to read it</h2><p>Bottom to top: the Mac, Lima, the two VMs, containerd, Cilium, and then the pods. Dark red blocks are the five VMs that KubeVirt runs.</p><p>Every request to change something goes through <b>kube-apiserver</b> on the master. Every VM and nearly every pod runs on the <b>worker</b>.</p><p>New to it? Start with <b>Create a VM</b>, then <b>Certificate login</b>.</p><p class="k" style="margin:0">The arrows show who starts the conversation, or who hands something over. A dashed red arrow is refused.</p>`}
 function pick(b,centre){
   if(flow){if(!b.e.classList.contains('on')||centre)openFlow(null)}
   for(const o of B)o.e.classList.remove('sel');b.e.classList.add('sel');
