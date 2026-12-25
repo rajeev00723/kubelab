@@ -110,7 +110,7 @@ test)
   done
 
   echo "== 2) every VM serves its page, behind one Service"
-  if ! kubectl -n demo get pod web-client >/dev/null 2>&1; then bad "there is no pod demo/web-client to ask from. Run ./04-demo.sh first"
+  if ! kubectl -n demo get pod web-client >/dev/null 2>&1; then bad "there is no pod demo/web-client to ask from. Run: kubectl apply -f demo/20-apps.yaml"
   else
     for vm in $VMS; do
       answers() { case $(page) in *"This is $vm,"*) return 0 ;; *) return 1 ;; esac; }

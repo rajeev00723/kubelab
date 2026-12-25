@@ -2,12 +2,29 @@
 # Demo: app pods + PostgreSQL in a KubeVirt VM + Cilium policies.
 # Usage: ./04-demo.sh            deploy and test before and after the policy
 #        ./04-demo.sh clean      delete the demo namespace
+#        ./04-demo.sh clean --delete-database    the same, once dbvm has persistent disks (module 08)
 set -euo pipefail
 cd "$(dirname "$0")"
 export KUBECONFIG=${KUBECONFIG:-~/.kube/config-kubevirt-lab}
 NS=demo
 
-if [ "${1:-}" = clean ]; then kubectl delete ns $NS --wait; exit; fi
+# The persistent disks of module 08. Empty if there are none.
+DISKS=$(kubectl -n $NS get pvc dbvm-root dbvm-pgdata --ignore-not-found -o name)
+
+if [ "${1:-}" = clean ]; then
+  if [ -n "$DISKS" ] && [ "${2:-}" != --delete-database ]; then
+    echo "This would delete the database in dbvm for good, so nothing was deleted." >&2
+    echo "If you want that: ./04-demo.sh clean --delete-database" >&2
+    exit 1
+  fi
+  kubectl delete ns $NS --wait; exit
+fi
+
+if [ -n "$DISKS" ]; then
+  echo "dbvm has persistent disks (module 08). This script would put the first version of dbvm back, without them." >&2
+  echo "Nothing was changed. To switch the policies, use ./07-policy.sh on|off|allow" >&2
+  exit 1
+fi
 
 probe() { # $1 = pod name
   if kubectl -n $NS exec "$1" -- sh -c "PGPASSWORD=apppass timeout 5 psql -h db -U app -d appdb -tAc 'select body from notes limit 1'" 2>/dev/null; then
