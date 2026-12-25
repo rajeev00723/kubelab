@@ -68,6 +68,8 @@ Until then `report` fails once its DB user runs out. dbstatus doesn't notice, be
 
 ## Gotchas
 - **`.vault-keys/init.json` on your Mac opens everything.** Lose it and the secrets in Vault are gone. Git ignores the folder.
+- **dbvm can be slow for about 20 minutes after a restart.** If it ran for days before, it used almost both its CPUs, most likely for
+  Ubuntu's automatic updates. Logins then take seconds, and dbstatus, which gives up after 2, shows red now and then. Wait, then run `test` again.
 - **Vault's own SPIFFE login is Enterprise only.** This lab runs the free edition, which accepts the same identities through
   its JWT login. With Enterprise you'd use [the SPIFFE auth method](https://developer.hashicorp.com/vault/docs/auth/spiffe).
 - **A JWT can be replayed** by whoever steals it, unlike a certificate. That's why it lives five minutes and is only valid for `vault`.
